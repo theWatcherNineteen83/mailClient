@@ -2,8 +2,8 @@
 
 **Project:** Modular Java Mail Client (`de.metis.mail`)
 **Author:** Prometheus (OpenClaw Agent)
-**Date:** 11.10.2026 (letzte Änderung: 17.10.2026)
-**Status:** In Arbeit
+**Date:** 11.10.2026 (letzte Änderung: 26.12.2026 — Review-Befunde eingearbeitet, siehe `.specify/review-2026-12-26.md`)
+**Status:** In Arbeit — Review-Fixes (Phase 5b) vor M5
 
 ## Task Breakdown
 
@@ -54,15 +54,39 @@
 | M4-002 | Pluggables Layout-System: `MailUILayout`-Interface + Presets Default/Thunderbird/Outlook/Gmail (+Foxmail), zur Laufzeit tauschbar, Wahl persistiert | ✅ FERTIG 12.10.2026 | Prometheus |
 | M4-003 | Account-Verwaltung per UI: mehrere Konten (IMAP/POP3+SMTP), CRUD, Test-Login, Passwörter verschlüsselt gespeichert | 🟡 TEILWEISE 13.10.2026: **Anlage-Maske fertig** (Datei→E-Mail-Konto anlegen: Name, E-Mail, IMAP/POP3, Server/Port/Verschlüsselung Empfang+SMTP, Benutzer, Kennwort, Standard-Ports automatisch, Strato-Preset, Verbindungstest live, SQLite-Persistenz Schema v2 inkl. v1-Migration, AccountSchemaTest 4 Tests grün) ✅; Konto-Umschalter + Konten bearbeiten/loeschen per UI FERTIG 13.10.2026 (ComboBox-Umschalter in der Toolbar, Wechsel laedt Ordner + Mails des Kontos, Menue Datei -> Konto bearbeiten/loeschen mit Rueckfrage, MailStore.updateAccount/deleteAccount mit CASCADE, AccountCrudTest 3 Tests gruen, Commit fe43df0); echter Sync ins Postfach FERTIG 13.10.2026 (SyncService + Menü „Mails synchronisieren“, SwingWorker, Commit 4a03945), Passwort-Verschlüsselung (Metis-Ziel MailKeyring läuft) (aktuell Klartext in SQLite — Keyring folgt) | Prometheus |
 | M4-004 | Mail-Liste + Lesebereich: Sortierung, Paging, HTML saniert via JEditorPane, Header + SPF/DKIM/DMARC-Badge, Spam-Ampel | 🟡 TEILWEISE 12.10.2026: Liste/Leser/sanitiertes HTML/Spam-Ampel als Prozent (0-100, Schwellen 30/60) ✅; **SPF/DKIM/DMARC-Ampel FERTIG 13.10.2026** (Schema v3: auth_spf/auth_dkim/auth_dmarc je Mail, Migration v2→v3, Badge im Leser mit Label/Farbe/Tooltip, AuthResultsStorageTest 2 Tests, Commit 7a69c98) ✅; **Paging-UI FERTIG 18.10.2026** — 500er-Seiten aus dem Store (countMessages/countDeleted + listMessages/listDeleted mit Offset), Buttons Zurueck/Weiter in der Toolbar, Seitenzustand in der Statuszeile (Seite X von Y), Ruecksetzen bei Ordner-/Kontowechsel, Suche bleibt ungepagte Trefferliste; i18n-Keys paging.* in de+en; Build gruen, 217 Tests, 0 Failures (Commit e1de682) | Prometheus |
-| M4-005 | Threading als Option: flache Liste ↔ Konversations-Gruppierung umschaltbar (Backend: MessageThreader/thread_id) | ✅ FERTIG 12.10.2026 | Prometheus |
-| M4-006 | Suche + Attachments: Suchfeld (SQLite-Suche), Attachments anzeigen/oeffnen/speichern | ✅ FERTIG 17.10.2026: Suchfeld + Schnellfilter (SQLite, Feld-Praefixe) ✅; **Attachment-UI FERTIG** — Anhang-Leiste unter dem Leser (Anzahl, Liste mit Groesse/MIME), Oeffnen (Temp-Datei + Desktop.open) und Speichern (JFileChooser), Doppelklick oeffnet, fehlende Platten-Datei wird gemeldet; MailStore.listAttachments/readAttachment + Record StoredAttachment; IO im SwingWorker (Commit 9bcc5de) | Prometheus |
-| M4-007 | Composer: Schreiben/Antworten/Antw. an alle/Weiterleiten via SMTP, Multipart + Attachments | ✅ FERTIG 17.10.2026: Neu/Antwort (mit Zitat)/Weiterleitung → Gesendet-Ordner (lokal) ✅; **SMTP-Versand FERTIG** — MailSender sendet ueber den SMTP-Server des aktiven Kontos (SmtpMailClient, SSL/STARTTLS/NONE), Absender = Konto-E-Mail; ohne SMTP-Daten Fallback auf lokale Ablage; **Anhaenge FERTIG** — Datei anfuegen/entfernen mit AttachmentPolicy-Pruefung (gesperrte Endungen werden abgelehnt), MIME-Typ automatisch, Versand im SwingWorker; Mail zusaetzlich lokal im Gesendet-Ordner gespiegelt (Commit 25792ab) | Prometheus |
-| M4-008 | Flags/Sync: Gelesen/Ungesehen/Flag/Soft-Delete, Sync-Status pro Account, Worker-Threads (kein IO auf EDT) | 🟡 TEILWEISE 17.10.2026: Gelesen/Flag/Soft-Delete + SwingWorker ✅; Sync-Status in der Statuszeile ✅ (sync.running/sync.done/sync.fail inkl. Fehlertext); **Papierkorb FERTIG** 13.10.2026 (MailTrashTest 4 Tests, Commit d2d96c1) ✅; **Flag-/Loesch-Sync + dauerhafte Statusanzeige FERTIG 19.10.2026** — ImapMailClient.applyFlags() setzt SEEN/FLAGGED/DELETED ueber die Message-ID (kein expunge, reversibel), SyncService.pushFlag() mit POP3/Demo-Fehlertexten, MailFrame spiegelt Gelesen/Loeschen im SwingWorker; Sync-Ergebnis je Konto in ui_settings persistiert und rechts in der Statuszeile (gruen/rot, Tooltip). ImapFlagSyncTest (GreenMail) 2 Tests, Commit 9d54608/0ac1339 | Prometheus |
+| M4-005 | Threading als Option: flache Liste ↔ Konversations-Gruppierung umschaltbar (Backend: MessageThreader/thread_id) | 🟡 TEILWEISE — Backend fertig 12.10.2026, aber **nicht verdrahtet**: `applyThreadIds`/`MessageThreader` werden nur in Tests aufgerufen, im App-Pfad bleibt `thread_id` leer (Review 26.12.2026, A7) | Prometheus |
+| M4-006 | Suche + Attachments: Suchfeld (SQLite-Suche), Attachments anzeigen/oeffnen/speichern | ✅ FERTIG 17.10.2026: Suchfeld + Schnellfilter (SQLite, Feld-Praefixe) ✅; **Attachment-UI FERTIG** — Anhang-Leiste unter dem Leser (Anzahl, Liste mit Groesse/MIME), Oeffnen (Temp-Datei + Desktop.open) und Speichern (JFileChooser), Doppelklick oeffnet, fehlende Platten-Datei wird gemeldet; MailStore.listAttachments/readAttachment + Record StoredAttachment; IO im SwingWorker (Commit 9bcc5de). **Review 26.12.2026:** Suche ohne Debounce + nur subject/from/preview (kein Body-Volltext, F); Anhang-Öffnen mit Pfad-Traversal + ohne Policy-Prüfung (B1/B4); Layoutwechsel stapelt Listener (D5) — siehe review-2026-12-26.md | Prometheus |
+| M4-007 | Composer: Schreiben/Antworten/Antw. an alle/Weiterleiten via SMTP, Multipart + Attachments | ✅ FERTIG 17.10.2026: Neu/Antwort (mit Zitat)/Weiterleitung → Gesendet-Ordner (lokal) ✅; **SMTP-Versand FERTIG** — MailSender sendet ueber den SMTP-Server des aktiven Kontos (SmtpMailClient, SSL/STARTTLS/NONE), Absender = Konto-E-Mail; ohne SMTP-Daten Fallback auf lokale Ablage; **Anhaenge FERTIG** — Datei anfuegen/entfernen mit AttachmentPolicy-Pruefung (gesperrte Endungen werden abgelehnt), MIME-Typ automatisch, Versand im SwingWorker; Mail zusaetzlich lokal im Gesendet-Ordner gespiegelt (Commit 25792ab). **Review 26.12.2026:** Reply/Forward ohne Konto-Kontext → versendet nichts, nur lokale Ablage ohne Fehlermeldung (A1); Anhang-Entfernen löscht falschen Index (A2) — siehe review-2026-12-26.md | Prometheus |
+| M4-008 | Flags/Sync: Gelesen/Ungesehen/Flag/Soft-Delete, Sync-Status pro Account, Worker-Threads (kein IO auf EDT) | 🟡 TEILWEISE 17.10.2026: Gelesen/Flag/Soft-Delete + SwingWorker ✅; Sync-Status in der Statuszeile ✅ (sync.running/sync.done/sync.fail inkl. Fehlertext); **Papierkorb FERTIG** 13.10.2026 (MailTrashTest 4 Tests, Commit d2d96c1) ✅; **Flag-/Loesch-Sync + dauerhafte Statusanzeige FERTIG 19.10.2026** — ImapMailClient.applyFlags() setzt SEEN/FLAGGED/DELETED ueber die Message-ID (kein expunge, reversibel), SyncService.pushFlag() mit POP3/Demo-Fehlertexten, MailFrame spiegelt Gelesen/Loeschen im SwingWorker; Sync-Ergebnis je Konto in ui_settings persistiert und rechts in der Statuszeile (gruen/rot, Tooltip). ImapFlagSyncTest (GreenMail) 2 Tests, Commit 9d54608/0ac1339. **Review 26.12.2026:** Papierkorb-Ansicht findet nichts (setDeleted verschiebt folder_id nicht, A3); „Gelesen" trifft ganze Seite + macht gelesene Mails serverseitig ungelesen (Flag-Inversion, A4); Flag-Sync pro Mail neue Verbindung + Ordner-Scan (D2) — siehe review-2026-12-26.md | Prometheus |
 | M4-009 | Polish: System-LAF, HiDPI, Tray (Backlog), Smoke-Tests headless | 🟡 TEILWEISE 13.10.2026: System-LAF + Design-Menü plattformgefiltert (GTK nur Linux, Windows-LAF nur Windows) + Logo-Icon ✅; **Farbschema Hell/Dunkel/Automatisch verdrahtet** (Menü Ansicht→Farbschema, ui.theme in SQLite, Theme-Palette ersetzt Hardcodes, Dark-Reader-CSS, ThemeTest 11 Tests grün) ✅; CI: GitHub Actions grün inkl. Release-Jar ab v0.1.2-m4 (GreenMail-Tests auf unprivilegierte Loopback-Ports umgestellt) ✅; HiDPI/Tray Backlog | Prometheus |
-| M4-010 | Vorschau wahlweise integriert oder im Standardbrowser des Systems | ✅ FERTIG 13.10.2026: Ansicht → „Vorschau öffnen mit" (integriert / Systembrowser, in SQLite persistiert) + „Ausgewählte Mail im Browser öffnen"; PreviewExport schreibt UTF-8 + restriktive CSP (default-src none, kein Tracking), Desktop.browse mit Fallback auf integriert; PreviewExportTest 3 Tests (Commit d2d96c1) **Erweiterung 18.10.2026 — Inline-Bilder (cid:) FERTIG**: Content-ID im Converter erfasst (Modell+Converter), in Schema v4 gespeichert (Migration v3→v4), CidResolver ersetzt cid:-Verweise; Systembrowser per data: (CSP img-src data:), integrierte JEditorPane-Ansicht per file:// aus dem sicheren Temp-Ordner. Grund für file://: JEditorPane loest data:-URIs nicht auf (HTML-3.2-Limit) — NICHT aus Sicherheitsgruenden (data: ist nach Sanitizer+CSP unbedenklich). Dateinamen strikt [A-Za-z0-9._-], je Mail ein eigenes Unterverzeichnis gegen Ueberschreiben. Commits 020ec42/2487194/cd2e2d1/c279c8b/afa6d7c/d3a9a30 **Erweiterung 19.10.2026 — Tracking-Schutz FERTIG**: HtmlSanitizer.sanitize(html, stripRemoteImages) entfernt http(s)/ftp aus img src in der integrierten Vorschau (alt-Text bleibt, data:/cid:/file: unberuehrt), Zaehler lastRemoteImagesStripped() + Statuszeilen-Hinweis, Opt-in je Absender (Ansicht -> Bilder dieses Absenders laden, preview.images.<adresse> in ui_settings); 4 neue Tests, 223 gesamt, Commit ab0b094 | Prometheus |
+| M4-010 | Vorschau wahlweise integriert oder im Standardbrowser des Systems | ✅ FERTIG 13.10.2026: Ansicht → „Vorschau öffnen mit" (integriert / Systembrowser, in SQLite persistiert) + „Ausgewählte Mail im Browser öffnen"; PreviewExport schreibt UTF-8 + restriktive CSP (default-src none, kein Tracking), Desktop.browse mit Fallback auf integriert; PreviewExportTest 3 Tests (Commit d2d96c1) **Erweiterung 18.10.2026 — Inline-Bilder (cid:) FERTIG**: Content-ID im Converter erfasst (Modell+Converter), in Schema v4 gespeichert (Migration v3→v4), CidResolver ersetzt cid:-Verweise; Systembrowser per data: (CSP img-src data:), integrierte JEditorPane-Ansicht per file:// aus dem sicheren Temp-Ordner. Grund für file://: JEditorPane loest data:-URIs nicht auf (HTML-3.2-Limit) — NICHT aus Sicherheitsgruenden (data: ist nach Sanitizer+CSP unbedenklich). Dateinamen strikt [A-Za-z0-9._-], je Mail ein eigenes Unterverzeichnis gegen Ueberschreiben. Commits 020ec42/2487194/cd2e2d1/c279c8b/afa6d7c/d3a9a30 **Erweiterung 19.10.2026 — Tracking-Schutz FERTIG**: HtmlSanitizer.sanitize(html, stripRemoteImages) entfernt http(s)/ftp aus img src in der integrierten Vorschau (alt-Text bleibt, data:/cid:/file: unberuehrt), Zaehler lastRemoteImagesStripped() + Statuszeilen-Hinweis, Opt-in je Absender (Ansicht -> Bilder dieses Absenders laden, preview.images.<adresse> in ui_settings); 4 neue Tests, 223 gesamt, Commit ab0b094. **Review 26.12.2026:** Tracking-Schutz umgehbar (kaputte Tags, B2) + StackOverflowError bei langen Tags (B3) — Status „geschlossen" war verfrüht, siehe review-2026-12-26.md | Prometheus |
 | M4-011 | Ablageort der Daten wählbar (portabel neben dem Jar oder Benutzerprofil) | ✅ FERTIG 13.10.2026: AppPaths mit Auflösung -Dmailclient.data > location.txt > portable.txt neben dem Jar > ~/MailClient-Daten > OS-Standard (Windows %APPDATA%\\MailClient); Menü Datei → Datenordner… (Portabel/Benutzerverzeichnis/eigener Ordner/öffnen), Start loggt den Ordner; AppPathsTest 6 Tests (Commit d2d96c1) | Prometheus |
 
-### Phase 6: Android UI (M5)
+### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
+
+Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
+→ danach erst neue Funktionen/M5. Jeder Fix mit Regressionstest, Abnahme über `gradlew build`.
+
+| Task | Description | Status | Owner |
+|---|---|---|---|
+| R-001 | A1: Reply/Forward mit Konto-Kontext + sichtbare Warnung ohne SMTP | ⏳ PENDING | — |
+| R-002 | A2: removeSelectedAttachment idx[i] statt i | ⏳ PENDING | — |
+| R-003 | A3: Papierkorb sichtbar machen (deleted=1 über Konto-Ordner oder Umzug) | ⏳ PENDING | — |
+| R-004 | A4: Gelesen nur Selektion + unseen=false pushen (GreenMail-Test) | ⏳ PENDING | — |
+| R-005 | A5: Konto-Umschalter-Listener korrekt anhängen | ⏳ PENDING | — |
+| R-006 | A6: Selektion nach Reload restaurieren + valueIsAdjusting-Guard | ⏳ PENDING | — |
+| R-007 | A7: Threading im App-Pfad verdrahten (applyThreadIds nach Sync) | ⏳ PENDING | — |
+| R-008 | A8: Suchfeld in allen Layouts, Gmail-Leser | ⏳ PENDING | — |
+| R-009 | B1/B4: Anhang-Dateiname sanitizen + Policy beim Öffnen, Blockliste bat/cmd/ps1 | ⏳ PENDING | — |
+| R-010 | B2/B3: Sanitizer gegen kaputte Tags + lange Tags härten | ⏳ PENDING | — |
+| R-011 | B5/D3: starttls.required + ssl.checkserveridentity + Timeouts | ⏳ PENDING | — |
+| R-012 | E: DemoData fiktiv machen + Seed nur einmalig; F1: MboxSplitter-Trenner | ⏳ PENDING | — |
+| R-013 | C1: Sync-Pipelines zusammenlegen, From-Spam-Score fixen | ⏳ PENDING | — |
+| R-014 | C2–C8: Duplikate konsolidieren (MailStore-Spalten, CidResolver, Protokoll-Basis, MailFrame aufteilen) | ⏳ PENDING | — |
+| R-015 | D1/D2: UID-Sync mit last_uid + FetchProfile, Flag-Batch über eine Verbindung | ⏳ PENDING | — |
+| R-016 | D4/D5/D6: Passwort-Lazy, Such-Debounce, Listener-Stapel, DB-Connection pro Thread | ⏳ PENDING | — |
+
+### Phase 6: Android UI (M5) — erst nach Phase 5b
 
 | Task | Description | Status | Owner |
 |---|---|---|---|
@@ -76,11 +100,17 @@
 |---|---|---|---|
 | BUG-001 | HtmlSanitizer | `IndexOutOfBoundsException: No group 6` in `processAttributes` — Regex-Gruppenreferenz fehlerhaft | ✅ FIXED 12.10.2026 — Neuschrieb als Tag-Rewriter mit Attribut-Whitelist (href/src/alt/title/width/height), URL-Scheme-Check, script/style-Block-Entfernung. Test grün. |
 | BUG-002 | ClamdClient | Fiktives Protokoll (`"PONG: ClamAV"`, `"STREAM: INCR"`) — echtes clamd sagt `"PONG"` / `"stream: OK"` | ✅ FIXED 12.10.2026 — Echtes clamd-TCP-Protokoll. Nachfix M2-004: INSTREAM-Chunks brauchen 4-Byte-Big-Endian-Längenpräfix (nicht rohe Bytes); Protokoll-Konformität gegen Mock-clamd getestet (PING/VERSION/EICAR/Multi-Chunk-Reassembly). |
-| BUG-003 | MboxSplitter | `>From `-Escaping funktioniert nicht — Body-Inhalt nach Split fehlt | ✅ FIXED 12.10.2026 — Envelope-Zeile bleibt als `From ...` erhalten, Body-Inhalt (inkl. Zeilen die mit "From" beginnen) bleibt im richtigen Message-Block. Test grün. |
+| BUG-003 | MboxSplitter | `>From `-Escaping funktioniert nicht — Body-Inhalt nach Split fehlt | ✅ FIXED 12.10.2026 — Envelope-Zeile bleibt als `From ...` erhalten, Body-Inhalt (inkl. Zeilen die mit "From" beginnen) bleibt im richtigen Message-Block. Test grün. **Nachtrag 26.12.2026:** Trenner-Semantik weiterhin falsch (`>From ` statt `From `, Standard-mbox wird nicht getrennt) — Review F1, Fix in R-012. |
 | BUG-004 | AuthenticationResultsParser | Status-Parsing korrekt (pass/fail), aber `domain`-Feld immer null | ✅ FIXED 12.10.2026 — Domain-Extraktion aus smtp.mailfrom/header.d/header.from. Nachfix M2-004: Rewrite auf RFC-8601-Pattern `(spf\|dkim\|dmarc)=([a-z]+)` — kannte vorher Status `none` nicht und matchte `pass`/`fail` substring-basiert (falsch z.B. bei Domain `pass.example.com`). Test grün. |
 | BUG-005 | SpamHeuristicScorer | Feuert zu spät: Test-Spam score nur 25/100 (erwartet >60) | ✅ FIXED 12.10.2026 — 6 Heuristiken (Sender-Mismatch, suspicious TLD in E-Mails UND URL-Hosts, Uppercase-Subject, Link-Count, Urgency-Words, Missing-Auth). Test-Spam: 70/100, Clean: 0/100. Test grün. |
 
 ## Verification (18.10.2026, Stand M4-010 Inline-Bilder)
+
+> **Nachtrag 26.12.2026:** Externes Claude-Review durch Prometheus verifiziert (Code-Lektüre +
+> empirische Probes, Commit ff1bfeb): 22 Befundgruppen bestätigt, davon mehrere
+> Verdrahtungsfehler in „fertig" gemeldeten M4-Features. Verbindliche Befundlage:
+> `.specify/review-2026-12-26.md`; Fixes als Phase 5b (R-001…R-016) unten. Baseline bleibt
+> 223 Tests / 0 Failures — die Tests prüfen die Klassen, nicht die App-Verdrahtung.
 
 - Gradle Multi-Project (`settings.gradle` + `core/` + `protocol/` + `storage/`): `gradle build` erfolgreich (Gradle 9.5.1, JDK 25, Release-Level 17).
 - **223 JUnit-5-Tests, 0 Failures** (`gradle build`) — Stand 18.10.2026, BUILD SUCCESSFUL.
@@ -99,10 +129,15 @@
 
 ## Next Actions
 
-1. ~~M4-008 abschliessen~~ — erledigt 19.10.2026 (9d54608/0ac1339).
-   (applyFlags + ImapFlagSyncTest ersetzen den alten Fallback.)
-2. ~~M4-009 Paging-UI~~ — erledigt 18.10.2026 (e1de682), siehe M4-004.
-3. Danach Phase 6 (Android UI, M5-001 ... M5-003).
-4. Offen mit Georg: IMAP/SMTP/POP3-Livetest gegen das Strato-Postfach (nur mit seinen Zugangsdaten).
-5. Code-Erzeugung: Metis (qwen3.8:27b) fuer Feature-Klassen, lokales Ollama auf miniedi (codestral-agent /
+1. **Phase 5b (Review-Fixes R-001…R-016)** — Befundlage `.specify/review-2026-12-26.md`,
+   Orientierung für Agenten: `CLAUDE.md` im Repo-Root. Reihenfolge: Fehler/Sicherheit →
+   Duplikate → Performance → neue Funktionen.
+2. ~~M4-008 abschliessen~~ — erledigt 19.10.2026 (9d54608/0ac1339); Restfehler aus dem
+   Review (A3/A4/D2) laufen als R-003/R-004/R-015.
+3. ~~M4-009 Paging-UI~~ — erledigt 18.10.2026 (e1de682), siehe M4-004.
+4. Danach Phase 6 (Android UI, M5-001 ... M5-003) — **erst nach Phase 5b**.
+5. Offen mit Georg: IMAP/SMTP/POP3-Livetest gegen das Strato-Postfach (nur mit seinen Zugangsdaten).
+6. Code-Erzeugung: Metis (qwen3.8:27b) fuer Feature-Klassen, lokales Ollama auf miniedi (codestral-agent /
    devstral-small-2 / qwen3.8:27b) fuer gezielte Methoden - Abnahme immer ueber `gradle build`.
+7. Review-Arbeitsregel: jeder Fix mit Regressionstest + tasks.md-Evidenz (Datum/Commit);
+   README nur bei nutzersichtbarer Änderung nachziehen.

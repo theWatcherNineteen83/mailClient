@@ -45,10 +45,28 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 - **HTML-Sanitizer** vor jeder Anzeige (Whitelist, keine Skripte/Event-Handler). Die Vorschau im
   Systembrowser bekommt zusätzlich eine restriktive CSP (`default-src 'none'`) — damit lädt der
   Browser keine entfernten Bilder/Skripte nach (kein Tracking-Pixel).
+  **Bekannte Lücken (Review 26.12.2026):** kaputte HTML-Tags können den Tracking-Schutz der
+  integrierten Vorschau umgehen; lange Tags können einen `StackOverflowError` auslösen.
+  Siehe `.specify/review-2026-12-26.md` (B2/B3).
 - **SPF/DKIM/DMARC** je Mail gespeichert (Schema v3) und als Ampel im Leser sichtbar.
 - **SQL-Suche** ausschließlich mit Parametern; Benutzereingaben werden nie in SQL geklebt.
 - **ClamAV**: `ClamdClient` live gegen einen echten clamd verifiziert — EICAR ergibt
   `stream: Eicar-Test-Signature FOUND`, eine saubere Mail `stream: OK`.
+  Hinweis: In der App ist der Scan noch nicht verdrahtet; die `AttachmentPolicy` prüft aktuell
+  nur **ausgehende** Anhänge im Composer (Review B4).
+
+## Bekannte Lücken (Review 26.12.2026)
+
+Ein externes Code-Review (Claude) wurde am 26.12.2026 vollständig gegen den Code verifiziert
+(Commit `ff1bfeb`, 223 Tests grün als Baseline). Bestätigt u. a.: Reply/Forward versendet ohne
+SMTP-Konto nur lokal, Papierkorb-Ansicht bleibt leer, „Gelesen" wirkt auf die ganze Seite und
+invertiert Server-Flags, Konto-Umschalter ohne Listener, Pfad-Traversal beim Anhang-Öffnen,
+STARTTLS nicht erzwungen, Sync ohne Timeouts/inkrementellen UID-Abgleich.
+
+- **Verbindliche Befundlage:** [.specify/review-2026-12-26.md](.specify/review-2026-12-26.md)
+- **Orientierung für Agenten (Claude u. a.):** [CLAUDE.md](CLAUDE.md)
+- **Fix-Plan:** Phase 5b (R-001…R-016) in [.specify/tasks.md](.specify/tasks.md) —
+  Fehler/Sicherheit → Duplikate → Performance → neue Funktionen (M5 Android erst danach).
 
 ## Build
 
@@ -71,7 +89,8 @@ Tags `v*` erzeugen automatisch ein Release mit angehängtem Jar.
 ├── protocol/                # IMAP, POP3, SMTP via Jakarta Mail
 ├── storage/                 # SQLite-Store, Sync, Threading, Papierkorb
 ├── desktop/                 # Swing-Shell (M4) + Fat-Jar-Build
-├── .specify/                # spec-kit: constitution, spec, spec-ui, plan, tasks
+├── .specify/                # spec-kit: constitution, spec, spec-ui, plan, tasks, review-2026-12-26
+├── CLAUDE.md                # Orientierung für Claude/Agenten: Build, Konventionen, bekannte Fallen
 ├── screenshots/             # UI-Screenshots (Hell/Dunkel)
 └── brainwriting_java_mail_client.md   # Ursprüngliches Konzept
 ```
@@ -106,7 +125,9 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
   **SMTP-Versand mit Anhängen** (M4-007), **Anhang-Leiste im Leser** öffnen/speichern (M4-006)
   - **Seit 19.10.2026 zusätzlich:** **Paging-UI** (500er-Seiten, Zurück/Weiter, „Seite X von Y“), **Flag-/Lösch-Sync zum IMAP-Server** (gesehen/flag/gelöscht über Message-ID, reversibel ohne expunge) und **dauerhafte Sync-Statusanzeige je Konto**,
   **Tracking-Schutz**: die integrierte Vorschau entfernt entfernte Bilder (`img src` http/https/ftp), Opt-in per Ansicht → „Bilder dieses Absenders laden“. Teststand: **223 JUnit-5-Tests, 0 Failures**.
-  - *Offen:* HiDPI/Tray (Backlog), Android-UI (M5)
+  - *Offen:* **Review-Fixes Phase 5b** (siehe `.specify/review-2026-12-26.md`, verdrahtete
+    M4-Features mit Fehlern: Reply/Forward, Papierkorb, Flags, Umschalter, Threading, Suche),
+    HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 
 Details: [.specify/tasks.md](.specify/tasks.md) · UI-Vorgabe: [.specify/spec-ui.md](.specify/spec-ui.md)
