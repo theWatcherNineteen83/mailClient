@@ -94,6 +94,18 @@ Baseline 223 → +90 Regressionstests). R-001…R-017 umgesetzt (R-014 inkl. C8-
 Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`, Abschnitt
 „Umsetzungsstand 26.12.2026".
 
+### Phase 5c: Neue Funktionen (F) — 26.12.2026
+
+| Task | Description | Status | Owner |
+|---|---|---|---|
+| F-ClamAV | ClamAV-Verdrahtung: Anhang-Scan beim Öffnen (opt-in), Menü-Toggle + Server-Dialog | ✅ FERTIG 26.12.2026: `ClamAvScanner` (core) über `ClamdClient.streamScan`; Status DISABLED/CLEAN/INFECTED/UNAVAILABLE. **INFECTED = harter Stopp** (Fehlerdialog, kein Öffnen/Speichern), unerreichbarer clamd = **Fail-open** (UNAVAILABLE, Statuszeile; bewusst dokumentiert — die `AttachmentPolicy` R-009 bleibt immer aktiv und prüft VOR dem Scan). Policy-blockierte Anhänge werden nicht zum Daemon gesendet. Menü Datei → „ClamAV-Scan“ (Checkbox, `clamav.enabled`) + „ClamAV-Server…“ (Host/Port, PING/VERSION-Test im SwingWorker). Tests: ClamAvScannerTest (7, Mock-clamd auf Loopback: EICAR-FOUND, OK, Garbage-Antwort, Signatur mit „OK“ im Namen, Fail-open), AttachmentBarScanTest (5, headless: INFECTED/CLEAN/UNAVAILABLE/Default-aus/Policy-vor-Scan). Commit 86e1827. | Prometheus |
+| F-FTS5 | Volltextsuche über Body (nicht nur Preview), FTS5-Index + Migration | ✅ FERTIG 26.12.2026: `MailStore` Schema v5 — External-Content-FTS5 `messages_fts` (subject/from_addr/from_name/body_text/preview, `content='messages'`), Trigger ai/ad/au, einmaliger `rebuild` bei Neuanlage (migriert Altbestand). Freie Volltextsuche nutzt FTS (Präfix-Tokens `"tok"*`, AND) **vereinigt mit LIKE-Treffern** (Dedup per id, Sortierung sentDate/id DESC); Feldpräfixe (`from:`/`subject:`/`has:attachment`) bleiben LIKE. `SearchQueryBuilder.ftsMatch` quotet jedes Token — keine FTS-Syntax aus Nutzereingaben; LIKE-Fallback wenn SQLite ohne FTS5 gebaut ist. Tests: MailStoreFtsTest (10: Body-Treffer jenseits Preview, Präfix, AND, Update-Reindex, Delete/Purge, Reopen-Migration, Injection/Quotes), SearchQueryBuilderFtsTest (5). Commit 86e1827. | Prometheus |
+| F-mbox | mbox-Import-UI: Datei → Ordner „Import“ | ✅ FERTIG 26.12.2026: `MboxImporter` (storage) — MboxSplitter (RFC 4155, R-012) → Envelope-Strip → MimeMessage → MessageConverter → `MailSyncService.syncMessages` in `MailStore.FOLDER_IMPORT` („Import“, lokal, keine Server-Spiegelung von Flags). Teilfehler zählen als `failed`, Import läuft weiter. UI: Datei → „mbox importieren…“ (JFileChooser .mbox/.mbx, SwingWorker, Ergebnis-Dialog, Ordner wird selektiert). **Zusatzfix MessageConverter:** text/plain-Teile mit Dateiname/Attachment-Disposition wurden als Body geschluckt — Attachment-Natur entscheidet jetzt vor MIME-Typ. Tests: MboxImporterTest (8: alle Mails, Envelope-Strip, >From im Body, Teilfehler, Anhang-Roundtrip, Dedup), MessageConverterTextAttachmentTest (2), MenuBarAssemblerTest +2 (Import-Eintrag, ClamAV-Checkbox). Commit 86e1827. | Prometheus |
+
+**Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
+→ BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
+Phase 5b 313 → +42). Commit 86e1827.
+
 ### Phase 6: Android UI (M5) — erst nach Phase 5b
 
 | Task | Description | Status | Owner |

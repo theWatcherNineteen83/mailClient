@@ -28,13 +28,14 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 
 `.specify/constitution.md` → `spec.md` / `spec-ui.md` → `plan.md` → `tasks.md`.
 Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Evidenz nachziehen,
-README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) ist abgeschlossen
-(313 Tests grün); offen: **neue Funktionen (F) / M5 Android**, dazu Strato-Livetest
-(braucht Georgs Zugangsdaten).
+README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
+(F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827);
+offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
-## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b, R-001…R-017 umgesetzt)
+## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
-Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben (313 Tests grün). Verbleibende Fakten
+Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
+verdrahtet (355 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -85,6 +86,19 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     Sync, Flags, Paging, Status, Theme/LAF. Neue UI-Logik gehört in die passende Komponente,
     nicht zurück in MailFrame. Test-Falle: Scrollbar-Pfeile (`MetalScrollButton`) sind
     technisch `JButton` — Button-Zähltests müssen nach Label-Text filtern.
+14. **FTS5-MATCH braucht den Tabellennamen, nicht den Alias:** `JOIN messages_fts f … f MATCH ?`
+    wirft `no such column: f` — korrekt ist `messages_fts MATCH ?`. Der Fehler fiel erst
+    im Test auf, weil `search()` still auf LIKE zurückfällt (WARNUNG im Log beachten).
+    Nutzereingaben nie roh in MATCH — nur über `SearchQueryBuilder.ftsMatch` (gequotete
+    Präfix-Tokens). Freie Volltextsuche = FTS ∪ LIKE (dedupliziert); Feldpräfixe bleiben LIKE.
+15. **Attachment-Natur vor MIME-Typ:** `MessageConverter.extractContent` prüft zuerst
+    Disposition/Dateiname — ein text/plain-Teil mit Dateiname ist ein ANHANG. Früher
+    wurde er als Body geschluckt (Regression: MessageConverterTextAttachmentTest).
+16. **ClamAV ist Fail-open (bewusst):** unerreichbarer clamd blockiert nichts
+    (UNAVAILABLE + Statuszeile); nur INFECTED stoppt hart. Die AttachmentPolicy (R-009)
+    läuft immer und VOR dem Scan; policy-blockierte Anhänge gehen nie zum Daemon.
+    Schema ist v5 (FTS5); `MailStore.FOLDER_IMPORT` = „Import“ ist lokal — keine
+    Flag-Spiegelung zum Server (`remoteFolderFor` → null).
 
 ## Konventionen
 

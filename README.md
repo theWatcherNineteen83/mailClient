@@ -52,8 +52,10 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 - **SQL-Suche** ausschließlich mit Parametern; Benutzereingaben werden nie in SQL geklebt.
 - **ClamAV**: `ClamdClient` live gegen einen echten clamd verifiziert — EICAR ergibt
   `stream: Eicar-Test-Signature FOUND`, eine saubere Mail `stream: OK`.
-  Hinweis: In der App ist der Scan noch nicht verdrahtet (Backlog). Die `AttachmentPolicy`
-  prüft seit Phase 5b (R-009) **auch empfangene Anhänge beim Öffnen** (gesperrt = Stopp,
+  **Seit 26.12.2026 in der App verdrahtet (Phase 5c, opt-in):** Datei → „ClamAV-Scan“
+  aktiviert den Scan beim Öffnen von Anhängen (`ClamAvScanner`). INFECTED = harter Stopp;
+  ist clamd nicht erreichbar, bleibt der Anhang nutzbar (Fail-open, Statuszeile) — die
+  `AttachmentPolicy` prüft seit Phase 5b (R-009) **immer, vor dem Scan** (gesperrt = Stopp,
   verdächtig = Rückfrage), Dateinamen werden sanitisiert (`AttachmentNames`).
 
 ## Review 26.12.2026 — behoben in Phase 5b (26.12.2026)
@@ -70,13 +72,14 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
 - **Befundlage + Umsetzungsstand:** [.specify/review-2026-12-26.md](.specify/review-2026-12-26.md)
 - **Orientierung für Agenten (Claude u. a.):** [CLAUDE.md](CLAUDE.md)
 - **Status:** Phase 5b in [.specify/tasks.md](.specify/tasks.md) abgeschlossen (R-001…R-017).
-  Offen: ClamAV-Verdrahtung, Volltextsuche (FTS5), mbox-Import-UI, Strato-Livetest,
-  danach M5 (Android).
+  **Phase 5c (26.12.2026): ClamAV-Verdrahtung (opt-in), FTS5-Volltextsuche (Schema v5),
+  mbox-Import-UI umgesetzt — 355 Tests, 0 Fehler.**
+  Offen: Strato-Livetest, danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 313 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 355 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-0.1.0.jar — ein File, Start per java -jar (JDK 17+)
 ```
@@ -129,10 +132,13 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
   Spam-Prozent-Ampel, Build+Release über GitHub Actions,
   **SMTP-Versand mit Anhängen** (M4-007), **Anhang-Leiste im Leser** öffnen/speichern (M4-006)
   - **Seit 19.10.2026 zusätzlich:** **Paging-UI** (500er-Seiten, Zurück/Weiter, „Seite X von Y“), **Flag-/Lösch-Sync zum IMAP-Server** (gesehen/flag/gelöscht über Message-ID, reversibel ohne expunge) und **dauerhafte Sync-Statusanzeige je Konto**,
-  **Tracking-Schutz**: die integrierte Vorschau entfernt entfernte Bilder (`img src` http/https/ftp), Opt-in per Ansicht → „Bilder dieses Absenders laden“. Teststand: **223 JUnit-5-Tests, 0 Failures**.
-  - *Offen:* **Review-Fixes Phase 5b** (siehe `.specify/review-2026-12-26.md`, verdrahtete
-    M4-Features mit Fehlern: Reply/Forward, Papierkorb, Flags, Umschalter, Threading, Suche),
-    HiDPI/Tray (Backlog), Android-UI (M5)
+  **Tracking-Schutz**: die integrierte Vorschau entfernt entfernte Bilder (`img src` http/https/ftp), Opt-in per Ansicht → „Bilder dieses Absenders laden“.
+  - **Seit 26.12.2026 zusätzlich (Phase 5b + 5c):** alle Review-Fixes R-001…R-017
+    (siehe `.specify/review-2026-12-26.md`), **FTS5-Volltextsuche über den ganzen Body**
+    (Schema v5, LIKE-Fallback), **mbox-Import** (Datei → „mbox importieren…“, Ordner „Import“),
+    **ClamAV-Anhangscan** (opt-in, INFECTED = Stopp, Fail-open bei totem Daemon).
+    Teststand: **355 JUnit-5-Tests, 0 Failures**.
+  - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 
 Details: [.specify/tasks.md](.specify/tasks.md) · UI-Vorgabe: [.specify/spec-ui.md](.specify/spec-ui.md)
