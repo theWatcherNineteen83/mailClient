@@ -36,7 +36,7 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 | `de.metis.mail.protocol` | `ImapMailClient`, `Pop3MailClient`, `SmtpMailClient`, `MailClientConfig`, `MessageConverter` | IMAP/POP3/SMTP via Jakarta Mail |
 | `de.metis.mail.db` | `MailStore`, `StoredMessage`, `SyncItem`, `SyncService` | SQLite (Schema v4: accounts/folders/messages/attachments + auth_spf/dkim/dmarc + content_id), Suche, Papierkorb, Sync |
 | `de.metis.mail.sync`, `...threading` | `MailSyncService`, `MessageThreader` | Sync-Pipeline, JWZ-Threading |
-| `de.metis.mail.desktop` | `MailDesktopApp`, `MailFrame`, `AccountDialog`, `ComposeDialog`, `AppPaths`, `PreviewExport`, `Theme`, `UiSettings`, `LayoutPreset`, `I18n`, `DemoData` | Swing-Shell (M4): Konten-CRUD, Sync, Papierkorb, Suche, Sicherheits-Ampel, Vorschau, Design/Layouts, DE/EN |
+| `de.metis.mail.desktop` | `MailDesktopApp`, `MailFrame`, `AccountDialog`, `ComposeDialog`, `AppPaths`, `PreviewExport`, `Theme`, `UiSettings`, `LayoutPreset`, `I18n`, `DemoData`, `MenuBarAssembler`, `LayoutAssembler`, `ReaderView`, `AttachmentBar`, `ToolBarAssembler` | Swing-Shell (M4): Konten-CRUD, Sync, Papierkorb, Suche, Sicherheits-Ampel, Vorschau, Design/Layouts, DE/EN |
 
 ## Sicherheit
 
@@ -59,24 +59,24 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 ## Review 26.12.2026 — behoben in Phase 5b (26.12.2026)
 
 Ein externes Code-Review (Claude) wurde am 26.12.2026 vollständig gegen den Code verifiziert
-(22 Befundgruppen) und anschließend als **Phase 5b (R-001…R-016)** umgesetzt:
+(22 Befundgruppen) und anschließend als **Phase 5b (R-001…R-017)** umgesetzt:
 Reply/Forward-Versand mit Konto-Kontext, Papierkorb-Ansicht, korrekter Gelesen-Flag-Sync,
 Konto-Umschalter, Selektions-Restore, Threading im App-Pfad, Anhang-Policy beim Öffnen +
 Dateiname-Sanitizing, gehärteter HTML-Sanitizer, erzwungenes STARTTLS + Server-Identität +
 Timeouts, fiktive Demo-Daten mit Einmal-Seed, vereinheitlichtes Spam-Scoring, Duplikate
 konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debounce.
-**Abnahme: 291 Tests, 0 Fehler** (`gradlew build`; Baseline 223 → +68 Regressionstests).
+**Abnahme: 313 Tests, 0 Fehler** (`gradlew build`; Baseline 223 → +90 Regressionstests).
 
 - **Befundlage + Umsetzungsstand:** [.specify/review-2026-12-26.md](.specify/review-2026-12-26.md)
 - **Orientierung für Agenten (Claude u. a.):** [CLAUDE.md](CLAUDE.md)
-- **Status:** Phase 5b in [.specify/tasks.md](.specify/tasks.md). Offen: R-017 (MailFrame-
-  Struktur, C8-Rest), ClamAV-Verdrahtung, Volltextsuche (FTS5), mbox-Import-UI, Strato-Livetest,
+- **Status:** Phase 5b in [.specify/tasks.md](.specify/tasks.md) abgeschlossen (R-001…R-017).
+  Offen: ClamAV-Verdrahtung, Volltextsuche (FTS5), mbox-Import-UI, Strato-Livetest,
   danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 291 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 313 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-0.1.0.jar — ein File, Start per java -jar (JDK 17+)
 ```

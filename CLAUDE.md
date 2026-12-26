@@ -28,13 +28,13 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 
 `.specify/constitution.md` → `spec.md` / `spec-ui.md` → `plan.md` → `tasks.md`.
 Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Evidenz nachziehen,
-README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-016) ist abgeschlossen
-(291 Tests grün); offen: **R-017 (C8-Rest MailFrame-Struktur) → neue Funktionen (F) / M5
-Android**, dazu Strato-Livetest (braucht Georgs Zugangsdaten).
+README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) ist abgeschlossen
+(313 Tests grün); offen: **neue Funktionen (F) / M5 Android**, dazu Strato-Livetest
+(braucht Georgs Zugangsdaten).
 
-## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b, R-001…R-016 umgesetzt)
+## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b, R-001…R-017 umgesetzt)
 
-Die Review-Befunde A/B/C1–C7/D/E/F1 sind behoben (291 Tests grün). Verbleibende Fakten
+Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben (313 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -79,9 +79,12 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     explizites Leerzeichen (`"SELECT " + COLS + " " + """…`), sonst entsteht `SELECTid…`.
 12. **Spam-Scoring-Tests isolieren:** `missing_auth` gibt allein 20 Punkte — Tests müssen
     einen `Authentication-Results`-Header setzen, um einzelne Regeln zu prüfen.
-13. **C8-Rest offen (R-017):** `MailFrame` ist trotz Extraktionen (ToolBarAssembler,
-    AttachmentNames, Debouncer, Sizes) noch ~1500 Zeilen; Menü/Leser/Aktionen weiter
-    aufteilen ist reine Strukturarbeit ohne Funktionsänderung.
+13. **C8 erledigt (R-017):** `MailFrame` ist jetzt 1045 Zeilen (vorher 1529). Extrahiert:
+    ToolBarAssembler, AttachmentNames, Debouncer, Sizes, MenuBarAssembler, LayoutAssembler,
+    ReaderView, AttachmentBar, SpamPercentRenderer. MailFrame behält Datenladung, Aktionen,
+    Sync, Flags, Paging, Status, Theme/LAF. Neue UI-Logik gehört in die passende Komponente,
+    nicht zurück in MailFrame. Test-Falle: Scrollbar-Pfeile (`MetalScrollButton`) sind
+    technisch `JButton` — Button-Zähltests müssen nach Label-Text filtern.
 
 ## Konventionen
 
