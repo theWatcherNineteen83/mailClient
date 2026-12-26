@@ -58,16 +58,20 @@ public final class SearchQueryBuilder {
             }
         }
         return like("(subject LIKE ?" + ESC + " COLLATE NOCASE OR from_addr LIKE ?" + ESC
-                + " COLLATE NOCASE OR preview LIKE ?" + ESC + " COLLATE NOCASE)", input, 3);
+                + " COLLATE NOCASE OR preview LIKE ?" + ESC + " COLLATE NOCASE)", input, 3, true);
     }
 
     private static SearchQuery like(String sql, String value, int count) {
+        return like(sql, value, count, false);
+    }
+
+    private static SearchQuery like(String sql, String value, int count, boolean fullText) {
         String escaped = escapeLike(value);
         List<String> params = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             params.add("%" + escaped + "%");
         }
-        return new SearchQuery(sql, List.copyOf(params));
+        return new SearchQuery(sql, List.copyOf(params), fullText);
     }
 
     private static boolean isTrue(String value) {
@@ -80,6 +84,38 @@ public final class SearchQueryBuilder {
         return input.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    /** WHERE-Fragment mit Parametern in Aufruf-Reihenfolge. */
-    public record SearchQuery(String sql, List<String> parameters) { }
+    /**
+     * F-FTS5 (26.12.2026): Baut einen sicheren FTS5-MATCH-Ausdruck aus freiem
+     * Nutzertext. Jeder Whitespace-Token wird als gequotete Phrase mit
+     * Praefix-Stern gesetzt ({@code "tok"*}), Tokens werden mit AND verknuepft.
+     * Doppelte Anfuehrungszeichen im Token werden entfernt — dadurch kann kein
+     * Nutzertext die FTS5-Syntax verlassen ( gleiches Prinzip wie escapeLike).
+     *
+     * @return MATCH-Ausdruck oder null, wenn kein verwertbarer Token uebrig bleibt
+     */
+    public static String ftsMatch(String userInput) {
+        if (userInput == null) return null;
+        StringBuilder out = new StringBuilder();
+        for (String token : userInput.trim().split("\\s+")) {
+            String clean = token.replace("\"", "");
+            // Tokens ohne Buchstaben/Ziffern (nur Satzzeichen) erzeugen leere
+            // FTS-Phrasen (Syntaxfehler) und koennen nichts finden -> weglassen.
+            if (clean.isEmpty() || clean.chars().noneMatch(Character::isLetterOrDigit)) continue;
+            if (out.length() > 0) out.append(" AND ");
+            out.append('"').append(clean).append("\"*");
+        }
+        return out.length() == 0 ? null : out.toString();
+    }
+
+    /**
+     * WHERE-Fragment mit Parametern in Aufruf-Reihenfolge. {@code fullText}
+     * markiert die freie Volltext-Suche (ohne Feld-Praefix) — nur sie darf
+     * ueber den FTS5-Index laufen.
+     */
+    public record SearchQuery(String sql, List<String> parameters, boolean fullText) {
+        /** Kompatibilitaet: Aufrufer ohne FullText-Markierung (bestehende Tests). */
+        public SearchQuery(String sql, List<String> parameters) {
+            this(sql, parameters, false);
+        }
+    }
 }

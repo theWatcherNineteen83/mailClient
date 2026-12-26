@@ -3,6 +3,9 @@ package de.metis.mail.desktop;
 import de.metis.mail.db.MailStore;
 import de.metis.mail.db.StoredMessage;
 import de.metis.mail.db.SyncService;
+import de.metis.mail.module.ClamAvScanner;
+import de.metis.mail.module.ClamdClient;
+import de.metis.mail.sync.MboxImporter;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -67,6 +70,8 @@ public final class MailFrame extends JFrame {
     private boolean groupedThreads;
     private String lookKey;
     private String themeKey;
+    /** F-ClamAV: Virenscan fuer Anhaenge aktiviert (persistiert in UiSettings). */
+    private boolean clamavOn;
 
     public MailFrame(MailStore store, UiSettings settings, LayoutPreset preset) {
         this.store = store;
@@ -78,10 +83,12 @@ public final class MailFrame extends JFrame {
         this.themeKey = System.getProperty("mailclient.theme", settings.get("ui.theme", Theme.AUTO));
         Theme.set(this.themeKey);
         this.previewMode = System.getProperty("mailclient.preview", settings.get("ui.preview", "integrated"));
+        this.clamavOn = "true".equals(settings.get("clamav.enabled", "false"));
         // R-017 (C8): Leser und Anhang-Leiste als eigene Komponenten (Verhalten unveraendert).
         this.readerView = new ReaderView(store, settings, () -> "browser".equals(previewMode),
                 this::selectedMessage, statusLeft::setText, statusRight::setText, this::onMessageSelected);
-        this.attachmentBar = new AttachmentBar(store, this, statusLeft::setText);
+        // F-ClamAV: Scanner je Aufruf frisch aus den Einstellungen (Aenderung wirkt sofort).
+        this.attachmentBar = new AttachmentBar(store, this, statusLeft::setText, this::clamavScanner);
 
         setTitle("MailClient");
         setIconImages(loadAppIcons());
@@ -191,7 +198,7 @@ public final class MailFrame extends JFrame {
 
     private void buildMenus() {
         // R-017 (C8): Menue-Aufbau extrahiert (MenuBarAssembler), headless testbar.
-        setJMenuBar(MenuBarAssembler.assemble(layout, lookKey, previewMode, groupedThreads,
+        setJMenuBar(MenuBarAssembler.assemble(layout, lookKey, previewMode, groupedThreads, clamavOn,
                 new MenuBarAssembler.Actions(
                         this::openCompose, this::openAccountDialog, this::editAccount, this::deleteAccount,
                         this::syncAllAccounts, this::showDataDirDialog, this::dispose,
@@ -199,7 +206,8 @@ public final class MailFrame extends JFrame {
                         this::deleteSelected, this::restoreSelected, this::emptyTrash,
                         readerView::openSelectedInBrowser, readerView::allowImagesForSender, this::showAbout,
                         this::switchLayout, this::switchLanguage, this::switchTheme,
-                        this::switchLookFeel, this::switchPreviewMode, this::setGroupedThreads)));
+                        this::switchLookFeel, this::switchPreviewMode, this::setGroupedThreads,
+                        this::importMbox, this::openClamavDialog, this::setClamavEnabled)));
     }
 
     private void showAbout() {
@@ -327,7 +335,9 @@ public final class MailFrame extends JFrame {
         Map<String, Long> dbFolders = store.foldersOf(accountId);
         for (Map.Entry<String, Long> e : dbFolders.entrySet()) {
             String key = folderKeyFor(e.getKey());
-            String display = I18n.tr(key);
+            // F-mbox: Nicht-Standardordner (z. B. Import) zeigen ihren DB-Namen,
+            // nicht den Posteingang-Text (sonst doppelte Anzeigenamen).
+            String display = key.startsWith("folder.") ? I18n.tr(key) : key;
             folderKeyByDisplay.put(display, key);
             folders.put(display, e.getValue());
             folderModel.addElement(display);
@@ -377,7 +387,8 @@ public final class MailFrame extends JFrame {
             case MailStore.FOLDER_SENT -> "folder.sent";
             case MailStore.FOLDER_ARCHIVE -> "folder.archive";
             case MailStore.FOLDER_TRASH -> "folder.trash";
-            default -> "folder.inbox";
+            // F-mbox: lokale Ordner ohne Server-Entsprechung behalten ihren Namen.
+            default -> dbName;
         };
     }
 
@@ -514,9 +525,13 @@ public final class MailFrame extends JFrame {
                 // R-015 (D2): ein Batch ueber EINE Verbindung statt eine Verbindung pro Mail.
                 List<SyncService.RemoteFlagChange> changes = new ArrayList<>();
                 for (StoredMessage m : changed) {
-                    changes.add(new SyncService.RemoteFlagChange(remoteFolderForMessage(m),
+                    String folder = remoteFolderForMessage(m);
+                    // F-mbox: lokale Ordner (Import) haben keine Server-Entsprechung.
+                    if (folder == null) continue;
+                    changes.add(new SyncService.RemoteFlagChange(folder,
                             m.messageId(), unseen, null, deletedFlag));
                 }
+                if (changes.isEmpty()) return List.of();
                 SyncService.FlagResult r = sync.pushFlags(acc, changes);
                 List<String> errors = new ArrayList<>();
                 if (!r.ok() && r.error() != null) errors.add(r.error());
@@ -552,6 +567,8 @@ public final class MailFrame extends JFrame {
         String key = folderKeyByDisplay.get(display);
         if ("folder.trash".equals(key)) return "Trash";
         if ("folder.sent".equals(key)) return "Sent";
+        // F-mbox: Nicht-Standardordner (Import) sind lokal — keine Server-Spiegelung.
+        if (key == null || !key.startsWith("folder.")) return null;
         return "INBOX";
     }
 
@@ -983,6 +1000,108 @@ public final class MailFrame extends JFrame {
 
     private void showInfo(String what) {
         JOptionPane.showMessageDialog(this, what + ": Demo-Shell — " + I18n.tr("about.text"));
+    }
+
+    // ---------- F-mbox: Import ----------
+
+    /**
+     * F-mbox (26.12.2026): mbox-Datei in den lokalen Import-Ordner des aktiven
+     * Kontos importieren. Datei-IO + Parsing laufen im SwingWorker.
+     */
+    private void importMbox() {
+        if (accountId < 0) {
+            statusLeft.setText(I18n.tr("import.none"));
+            return;
+        }
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle(I18n.tr("import.choose"));
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("mbox", "mbox", "mbx"));
+        if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        final java.nio.file.Path file = fc.getSelectedFile().toPath();
+        final long targetAccount = accountId;
+        statusLeft.setText(I18n.tr("import.running"));
+        new SwingWorker<MboxImporter.ImportResult, Void>() {
+            @Override protected MboxImporter.ImportResult doInBackground() {
+                return new MboxImporter().importMbox(store, targetAccount, file);
+            }
+            @Override protected void done() {
+                try {
+                    MboxImporter.ImportResult r = get();
+                    if (!r.ok()) {
+                        statusLeft.setText(I18n.tr("import.fail", r.error()));
+                        return;
+                    }
+                    statusLeft.setText(I18n.tr("import.done", r.imported(), r.failed()));
+                    loadData();
+                    // Import-Ordner sichtbar machen und auswaehlen.
+                    folderList.setSelectedValue(MailStore.FOLDER_IMPORT, true);
+                } catch (Exception e) {
+                    statusLeft.setText(I18n.tr("import.fail", String.valueOf(e.getMessage())));
+                }
+            }
+        }.execute();
+    }
+
+    // ---------- F-ClamAV: Virenscan fuer Anhaenge ----------
+
+    /** Scanner aus den aktuellen Einstellungen (fuer AttachmentBar, je Aufruf frisch). */
+    private ClamAvScanner clamavScanner() {
+        int port;
+        try {
+            port = Integer.parseInt(settings.get("clamav.port", String.valueOf(ClamAvScanner.DEFAULT_PORT)));
+        } catch (NumberFormatException e) {
+            port = ClamAvScanner.DEFAULT_PORT;
+        }
+        return new ClamAvScanner(clamavOn, settings.get("clamav.host", ClamAvScanner.DEFAULT_HOST), port);
+    }
+
+    /** Menue-Checkbox: Virenscan an/aus, persistiert. */
+    private void setClamavEnabled(boolean on) {
+        clamavOn = on;
+        settings.put("clamav.enabled", String.valueOf(on));
+        statusLeft.setText(I18n.tr(on ? "clamav.enabled.on" : "clamav.enabled.off"));
+    }
+
+    /** Host/Port des clamd einstellen und Erreichbarkeit im Hintergrund pruefen. */
+    private void openClamavDialog() {
+        JTextField host = new JTextField(settings.get("clamav.host", ClamAvScanner.DEFAULT_HOST), 16);
+        JTextField port = new JTextField(settings.get("clamav.port", String.valueOf(ClamAvScanner.DEFAULT_PORT)), 6);
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        panel.add(new JLabel(I18n.tr("clamav.host")));
+        panel.add(host);
+        panel.add(new JLabel(I18n.tr("clamav.port")));
+        panel.add(port);
+        if (JOptionPane.showConfirmDialog(this, panel, I18n.tr("clamav.title"),
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+            return;
+        }
+        final String h = host.getText().isBlank() ? ClamAvScanner.DEFAULT_HOST : host.getText().trim();
+        int p;
+        try {
+            p = Integer.parseInt(port.getText().trim());
+            if (p <= 0 || p > 65535) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            p = ClamAvScanner.DEFAULT_PORT;
+        }
+        settings.put("clamav.host", h);
+        settings.put("clamav.port", String.valueOf(p));
+        final int fp = p;
+        new SwingWorker<String, Void>() {
+            @Override protected String doInBackground() throws Exception {
+                try (ClamdClient c = new ClamdClient(h, fp)) {
+                    return c.version();
+                }
+            }
+            @Override protected void done() {
+                try {
+                    String v = get();
+                    statusLeft.setText(I18n.tr("clamav.ping.ok", v == null ? "?" : v));
+                } catch (Exception e) {
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    statusLeft.setText(I18n.tr("clamav.ping.fail", String.valueOf(cause.getMessage())));
+                }
+            }
+        }.execute();
     }
 
     /** Farbschema (Hell/Dunkel/Automatisch) zur Laufzeit wechseln, persistieren, neu aufbauen. */

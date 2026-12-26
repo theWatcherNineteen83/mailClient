@@ -17,13 +17,35 @@ public final class MenuBarAssembler {
                           Runnable openBrowser, Runnable loadImages, Runnable about,
                           Consumer<LayoutPreset> layout, Consumer<String> language,
                           Consumer<String> theme, Consumer<String> look,
-                          Consumer<String> preview, Consumer<Boolean> threads) { }
+                          Consumer<String> preview, Consumer<Boolean> threads,
+                          Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled) {
+        /** Kompatibilitaet: Aufrufer ohne mbox-Import/ClamAV (bestehende Tests). */
+        public Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
+                       Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
+                       Runnable reply, Runnable forward, Runnable read, Runnable delete,
+                       Runnable restore, Runnable emptyTrash,
+                       Runnable openBrowser, Runnable loadImages, Runnable about,
+                       Consumer<LayoutPreset> layout, Consumer<String> language,
+                       Consumer<String> theme, Consumer<String> look,
+                       Consumer<String> preview, Consumer<Boolean> threads) {
+            this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
+                    reply, forward, read, delete, restore, emptyTrash,
+                    openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
+                    () -> { }, () -> { }, b -> { });
+        }
+    }
 
     private MenuBarAssembler() { }
 
-    /** Baut die Menueleiste frisch auf (Sprach-/Theme-/Layoutwechsel rufen neu auf). */
+    /** Kompatibilitaet: Aufrufer ohne ClamAV-Status (bestehende Tests). */
     public static JMenuBar assemble(LayoutPreset current, String lookKey, String previewMode,
                                     boolean groupedThreads, Actions a) {
+        return assemble(current, lookKey, previewMode, groupedThreads, false, a);
+    }
+
+    /** Baut die Menueleiste frisch auf (Sprach-/Theme-/Layoutwechsel rufen neu auf). */
+    public static JMenuBar assemble(LayoutPreset current, String lookKey, String previewMode,
+                                    boolean groupedThreads, boolean clamavOn, Actions a) {
         JMenuBar mb = new JMenuBar();
 
         JMenu file = mb.add(new JMenu(I18n.tr("menu.file")));
@@ -32,8 +54,14 @@ public final class MenuBarAssembler {
         file.add(item(I18n.tr("menu.file.editaccount"), a.editAccount()));
         file.add(item(I18n.tr("menu.file.deleteaccount"), a.deleteAccount()));
         file.add(item(I18n.tr("menu.file.sync"), a.sync()));
+        file.add(item(I18n.tr("menu.file.importmbox"), a.importMbox()));
         file.addSeparator();
         file.add(item(I18n.tr("menu.file.datadir"), a.dataDir()));
+        // F-ClamAV: Virenscan fuer Anhaenge (optional, clamd per TCP).
+        JCheckBoxMenuItem clam = new JCheckBoxMenuItem(I18n.tr("menu.file.clamav"), clamavOn);
+        clam.addActionListener(e -> a.clamavEnabled().accept(clam.isSelected()));
+        file.add(clam);
+        file.add(item(I18n.tr("menu.file.clamav.server"), a.clamavServer()));
         file.addSeparator();
         file.add(item(I18n.tr("menu.file.quit"), a.quit()));
 

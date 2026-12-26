@@ -104,12 +104,16 @@ public final class MessageConverter {
 
     private static void extractContent(Part part, MailMessage.Builder builder)
             throws MessagingException, IOException {
-        if (part.isMimeType("text/plain")) {
+        // F-mbox-Fix: Ein text/plain-Teil mit Dateiname/Attachment-Disposition ist
+        // ein ANHANG, kein Body — frueher wurde er als Body geschluckt und ging verloren.
+        boolean isAttachment = Part.ATTACHMENT.equalsIgnoreCase(part.getDisposition())
+                || part.getFileName() != null;
+        if (!isAttachment && part.isMimeType("text/plain")) {
             Object content = part.getContent();
             if (content != null) {
                 builder.plainTextBody(content.toString());
             }
-        } else if (part.isMimeType("text/html")) {
+        } else if (!isAttachment && part.isMimeType("text/html")) {
             Object content = part.getContent();
             if (content != null) {
                 builder.htmlBody(content.toString());

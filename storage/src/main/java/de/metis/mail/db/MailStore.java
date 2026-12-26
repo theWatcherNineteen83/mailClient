@@ -42,7 +42,7 @@ import java.util.stream.Collectors;
 public class MailStore implements AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(MailStore.class.getName());
-    public static final int SCHEMA_VERSION = 4;
+    public static final int SCHEMA_VERSION = 5;
     private static final int BATCH_SIZE = 1000;
 
     private static final String UPSERT_MESSAGE_SQL = """
@@ -82,6 +82,13 @@ public class MailStore implements AutoCloseable {
 
     private final Connection conn;
     private final Path attachmentsDir; // nullable: metadata-only mode
+
+    /**
+     * F-FTS5 (Schema v5): true, wenn der FTS5-Volltextindex angelegt werden
+     * konnte. Faellt der Build der SQLite-Bibliothek ohne FTS5 aus, bleibt
+     * die Suche ueber LIKE (altes Verhalten) voll funktionsfaehig.
+     */
+    private boolean ftsAvailable;
 
     /** Optionaler Schutz fuer Passwoerter in der Ablage (M4-003: Keyring). */
     private SecretProtector protector = SecretProtector.NONE;
@@ -206,6 +213,9 @@ public class MailStore implements AutoCloseable {
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_message_id ON messages(message_id)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id)");
 
+            // F-FTS5 (v5): Volltextindex ueber Betreff/Absender/Text/Vorschau.
+            initFts(s);
+
             try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM schema_version")) {
                 if (rs.next() && rs.getInt(1) == 0) {
                     s.executeUpdate("INSERT INTO schema_version(version) VALUES (" + SCHEMA_VERSION + ")");
@@ -215,6 +225,53 @@ public class MailStore implements AutoCloseable {
             }
         }
         LOG.info("MailStore schema v" + SCHEMA_VERSION + " ready");
+    }
+
+    /**
+     * F-FTS5 (26.12.2026): External-Content-Index auf messages. Trigger halten
+     * ihn synchron; UPDATE OF beschraenkt die Re-Indizierung auf inhaltliche
+     * Aenderungen (Flag-Updates wie unseen/deleted fassen den Index nicht an).
+     * body_html wird bewusst nicht indiziert (Tags); HTML-only-Mails sind ueber
+     * die preview-Spalte findbar (aus dem HTML-Text abgeleitet).
+     */
+    private void initFts(Statement s) {
+        try {
+            boolean existed;
+            try (ResultSet rs = s.executeQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages_fts'")) {
+                existed = rs.next();
+            }
+            s.executeUpdate("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+                        subject, from_addr, from_name, body_text, preview,
+                        content='messages', content_rowid='id')""");
+            s.executeUpdate("""
+                    CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
+                        INSERT INTO messages_fts(rowid, subject, from_addr, from_name, body_text, preview)
+                        VALUES (new.id, new.subject, new.from_addr, new.from_name, new.body_text, new.preview);
+                    END""");
+            s.executeUpdate("""
+                    CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+                        INSERT INTO messages_fts(messages_fts, rowid, subject, from_addr, from_name, body_text, preview)
+                        VALUES ('delete', old.id, old.subject, old.from_addr, old.from_name, old.body_text, old.preview);
+                    END""");
+            s.executeUpdate("""
+                    CREATE TRIGGER IF NOT EXISTS messages_fts_au
+                    AFTER UPDATE OF subject, from_addr, from_name, body_text, preview ON messages BEGIN
+                        INSERT INTO messages_fts(messages_fts, rowid, subject, from_addr, from_name, body_text, preview)
+                        VALUES ('delete', old.id, old.subject, old.from_addr, old.from_name, old.body_text, old.preview);
+                        INSERT INTO messages_fts(rowid, subject, from_addr, from_name, body_text, preview)
+                        VALUES (new.id, new.subject, new.from_addr, new.from_name, new.body_text, new.preview);
+                    END""");
+            if (!existed) {
+                // Bestandsdaten (v4 und aelter) einmalig in den neuen Index uebernehmen.
+                s.executeUpdate("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')");
+            }
+            ftsAvailable = true;
+        } catch (SQLException e) {
+            ftsAvailable = false;
+            LOG.warning("FTS5 nicht verfuegbar, Suche faellt auf LIKE zurueck: " + e.getMessage());
+        }
     }
 
     // ---------- accounts & folders ----------
@@ -828,9 +885,25 @@ public class MailStore implements AutoCloseable {
     /**
      * Suche im Ordner. Der WHERE-Teil kommt aus {@link SearchQueryBuilder}: Feld-Praefixe
      * (from:, subject:, has:attachment) und Volltext, immer als Platzhalter + Parameter.
+     * F-FTS5: freie Volltext-Suche laeuft zusaetzlich ueber den FTS5-Index
+     * (findet auch den kompletten Textkoerper, nicht nur die 200-Zeichen-Vorschau).
+     * FTS- und LIKE-Treffer werden vereinigt (LIKE bleibt fuer Teilwort-Treffer
+     * und als Fallback erhalten); Feld-Praefixe bleiben reines LIKE.
      */
     public synchronized List<StoredMessage> search(long folderId, String query, int limit) throws SQLException {
         SearchQueryBuilder.SearchQuery q = new SearchQueryBuilder().build(query);
+        List<StoredMessage> ftsHits = List.of();
+        if (ftsAvailable && q.fullText()) {
+            String match = SearchQueryBuilder.ftsMatch(query);
+            if (match != null) {
+                try {
+                    ftsHits = searchFts(folderId, match, limit);
+                } catch (SQLException e) {
+                    // Unerwarteter FTS-Fehler -> LIKE bleibt voll funktionsfaehig.
+                    LOG.warning("FTS-Suche fehlgeschlagen, LIKE-Fallback: " + e.getMessage());
+                }
+            }
+        }
         String sql = "SELECT " + MESSAGE_COLS + " " + """
                 FROM messages
                 WHERE folder_id=? AND deleted=0 AND (""" + q.sql() + """
@@ -845,6 +918,35 @@ public class MailStore implements AutoCloseable {
                 ps.setString(i++, param);
             }
             ps.setInt(i, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(mapRow(rs));
+            }
+        }
+        if (ftsHits.isEmpty()) return out;
+        // Vereinigung FTS + LIKE (per id dedupliziert), gleiche Ordnung wie die Liste.
+        java.util.Map<Long, StoredMessage> merged = new java.util.LinkedHashMap<>();
+        for (StoredMessage m : out) merged.put(m.id(), m);
+        for (StoredMessage m : ftsHits) merged.putIfAbsent(m.id(), m);
+        List<StoredMessage> all = new ArrayList<>(merged.values());
+        all.sort(java.util.Comparator
+                .comparing((StoredMessage m) -> m.sentDate() == null ? Instant.EPOCH : m.sentDate())
+                .thenComparingLong(StoredMessage::id).reversed());
+        return all.size() > limit ? new ArrayList<>(all.subList(0, limit)) : all;
+    }
+
+    /** F-FTS5: Volltext-Treffer ueber den Index, gleiche Ordnung wie die Liste. */
+    private List<StoredMessage> searchFts(long folderId, String match, int limit) throws SQLException {
+        // m.-Qualifizierung noetig: messages_fts hat gleichnamige Spalten (subject, …).
+        String sql = "SELECT " + MESSAGE_COLS_M + " " + """
+                FROM messages m JOIN messages_fts ON messages_fts.rowid = m.id
+                WHERE m.folder_id=? AND m.deleted=0 AND messages_fts MATCH ?
+                ORDER BY m.sent_date DESC, m.id DESC LIMIT ?
+                """;
+        List<StoredMessage> out = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, folderId);
+            ps.setString(2, match);
+            ps.setInt(3, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) out.add(mapRow(rs));
             }
@@ -950,6 +1052,8 @@ public class MailStore implements AutoCloseable {
     public static final String FOLDER_SENT = "Gesendet";
     public static final String FOLDER_ARCHIVE = "Archiv";
     public static final String FOLDER_TRASH = "Papierkorb";
+    /** F-mbox: lokaler Zielordner fuer importierte mbox-Dateien (kein Server-Ordner). */
+    public static final String FOLDER_IMPORT = "Import";
     public static final List<String> DEFAULT_FOLDERS =
             List.of(FOLDER_INBOX, FOLDER_SENT, FOLDER_ARCHIVE, FOLDER_TRASH);
 

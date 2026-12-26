@@ -2,12 +2,14 @@ package de.metis.mail.desktop;
 
 import de.metis.mail.db.MailStore;
 import de.metis.mail.db.StoredMessage;
+import de.metis.mail.module.ClamAvScanner;
 import de.metis.mail.security.AttachmentPolicy;
 
 import javax.swing.*;
 import java.awt.*;
 import java.sql.SQLException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * R-017 (Review C8): Anhang-Leiste unter dem Leser, aus MailFrame extrahiert.
@@ -18,6 +20,10 @@ import java.util.function.Consumer;
  *
  * <p>R-016/D5: Das Panel wird bei jedem Layoutwechsel geleert (kein Stapeln von
  * Komponenten/Listenern); der Doppelklick-Listener wird genau einmal registriert.
+ *
+ * <p>F-ClamAV: optionaler Virenscan im Hintergrund (nach der Policy). INFECTED =
+ * harter Stopp; clamd unerreichbar = Hinweis in der Statuszeile, aber kein Stopp
+ * (Fail-open, die AttachmentPolicy bleibt immer aktiv).
  */
 public final class AttachmentBar {
 
@@ -26,15 +32,23 @@ public final class AttachmentBar {
     private final Consumer<String> status;
     /** R-009: ausgehende Anhang-Policy auch fuer eingehende Oeffnen/Speichern-Aktionen. */
     private final AttachmentPolicy policy = AttachmentPolicy.createDefault();
+    /** F-ClamAV: Scanner je Aufruf frisch aus den Einstellungen (Supplier). */
+    private final Supplier<ClamAvScanner> scanner;
     private final DefaultListModel<MailStore.StoredAttachment> model = new DefaultListModel<>();
     private final JList<MailStore.StoredAttachment> list = new JList<>(model);
     private final JPanel panel = new JPanel(new BorderLayout());
     private final JLabel label = new JLabel();
 
     public AttachmentBar(MailStore store, Component dialogParent, Consumer<String> status) {
+        this(store, dialogParent, status, ClamAvScanner::disabled);
+    }
+
+    public AttachmentBar(MailStore store, Component dialogParent, Consumer<String> status,
+                         Supplier<ClamAvScanner> scanner) {
         this.store = store;
         this.dialogParent = dialogParent;
         this.status = status;
+        this.scanner = scanner;
         // R-016/D5: Doppelklick-Listener nur einmal (nicht je Layoutwechsel).
         list.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -180,13 +194,18 @@ public final class AttachmentBar {
         }.execute();
     }
 
-    /** R-009: Anhang-Daten + Policy-Urteil (im Hintergrund berechnet). */
-    private record AttachmentData(byte[] data, AttachmentPolicy.Result result) { }
+    /** R-009: Anhang-Daten + Policy-Urteil + ClamAV-Urteil (im Hintergrund berechnet). */
+    record AttachmentData(byte[] data, AttachmentPolicy.Result result, ClamAvScanner.Result scan) { }
 
-    private AttachmentData readAndCheck(MailStore.StoredAttachment a) throws Exception {
+    AttachmentData readAndCheck(MailStore.StoredAttachment a) throws Exception {
         byte[] data = store.readAttachment(a);
         if (data == null) return null;
-        return new AttachmentData(data, policy.checkAttachment(a.fileName(), data));
+        AttachmentPolicy.Result policyResult = policy.checkAttachment(a.fileName(), data);
+        // F-ClamAV: nur scannen, wenn die Policy nicht ohnehin hart blockiert.
+        ClamAvScanner.Result scan = policyResult.isBlocked()
+                ? new ClamAvScanner.Result(ClamAvScanner.Status.DISABLED, null)
+                : scanner.get().scan(data);
+        return new AttachmentData(data, policyResult, scan);
     }
 
     /** R-009: GESPERRT = harter Stopp, VERDAECHTIG = Warn-Dialog mit Entscheidung. EDT! */
@@ -201,7 +220,17 @@ public final class AttachmentBar {
             int choice = JOptionPane.showConfirmDialog(dialogParent,
                     I18n.tr("attach.suspicious.text", d.result().reason()),
                     I18n.tr("attach.suspicious.title"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            return choice == JOptionPane.YES_OPTION;
+            if (choice != JOptionPane.YES_OPTION) return false;
+        }
+        // F-ClamAV: Virenfund = harter Stopp; unerreichbarer clamd = Hinweis (Fail-open).
+        if (d.scan().isInfected()) {
+            JOptionPane.showMessageDialog(dialogParent,
+                    I18n.tr("attach.infected.text", d.scan().detail()),
+                    I18n.tr("attach.infected.title"), JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+        if (d.scan().isUnavailable()) {
+            status.accept(I18n.tr("attach.scan.unavailable", d.scan().detail()));
         }
         return true;
     }

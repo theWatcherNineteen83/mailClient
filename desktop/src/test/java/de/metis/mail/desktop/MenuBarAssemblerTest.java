@@ -110,4 +110,38 @@ class MenuBarAssemblerTest {
         find(mb, "English").doClick();
         assertEquals("en", got.get());
     }
+
+    /** F-mbox: Import-Eintrag im Datei-Menue verdrahtet. */
+    @Test
+    void importMboxItemFiresAction() {
+        AtomicInteger fired = new AtomicInteger();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, s -> { }, s -> { }, s -> { }, s -> { }, b -> { },
+                fired::incrementAndGet, r, b -> { });
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, false, a);
+        find(mb, I18n.tr("menu.file.importmbox")).doClick();
+        assertEquals(1, fired.get());
+    }
+
+    /** F-ClamAV: Checkbox spiegelt den Zustand und meldet Umschalten. */
+    @Test
+    void clamavCheckboxReflectsStateAndReportsToggle() {
+        AtomicReference<Boolean> got = new AtomicReference<>();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, s -> { }, s -> { }, s -> { }, s -> { }, b -> { },
+                r, r, got::set);
+        JMenuBar on = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, true, a);
+        JMenuItem clam = find(on, I18n.tr("menu.file.clamav"));
+        assertInstanceOf(JCheckBoxMenuItem.class, clam);
+        assertTrue(((JCheckBoxMenuItem) clam).isSelected());
+        clam.doClick();
+        assertEquals(Boolean.FALSE, got.get());
+
+        JMenuBar off = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, false, a);
+        assertFalse(((JCheckBoxMenuItem) find(off, I18n.tr("menu.file.clamav"))).isSelected());
+        // Server-Eintrag existiert und ist verdrahtet (kein Crash beim Klick).
+        find(off, I18n.tr("menu.file.clamav.server")).doClick();
+    }
 }
