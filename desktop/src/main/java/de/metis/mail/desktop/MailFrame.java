@@ -3,6 +3,7 @@ package de.metis.mail.desktop;
 import de.metis.mail.db.MailStore;
 import de.metis.mail.db.StoredMessage;
 import de.metis.mail.db.SyncService;
+import de.metis.mail.security.AttachmentPolicy;
 import de.metis.mail.security.HtmlSanitizer;
 import de.metis.mail.security.SecurityBadge;
 
@@ -23,6 +24,8 @@ public final class MailFrame extends JFrame {
     private final MailStore store;
     private final UiSettings settings;
     private final HtmlSanitizer sanitizer = new HtmlSanitizer();
+    /** R-009: Policy auch fuer empfangene Anhaenge (bisher nur ausgehend in ComposeDialog). */
+    private final AttachmentPolicy attachmentPolicy = AttachmentPolicy.createDefault();
 
     private long accountId;
     private final Map<String, Long> folders = new LinkedHashMap<>(); // Anzeige-Name -> Ordner-ID
@@ -66,6 +69,8 @@ public final class MailFrame extends JFrame {
     private JSplitPane lastSplitA, lastSplitB;
 
     private LayoutPreset layout;
+    /** R-006: unterdrueckt doppelte Body-Ladevorgaenge beim Restaurieren der Selektion. */
+    private boolean restoringSelection;
     /** M4-004: Vorschau-Modus — integriert (Java) oder im Standardbrowser des Systems. */
     private String previewMode;
     /** M4-004: eine Vorschau-Instanz pro Programmstart (kein Leck durch wiederholtes inTempDir()). */
@@ -92,19 +97,35 @@ public final class MailFrame extends JFrame {
         setLocationRelativeTo(null);
 
         reader.setEditable(false);
-        messageTable.getSelectionModel().addListSelectionListener(e -> onMessageSelected());
+        // R-006: valueIsAdjusting-Guard — sonst feuert der Listener mehrfach pro Klick
+        // und Bodies werden doppelt geladen.
+        messageTable.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !restoringSelection) onMessageSelected();
+        });
         folderList.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) onFolderSelected();
         });
+        // R-005: Konto-Umschalter EINMAL verdrahten (nicht in buildToolBar mit
+        // kaputtem getItemListeners()-Guard).
+        ToolBarAssembler.wireAccountBox(accountBox, this::onAccountSelected);
+        // R-016/D5: Anhang-Doppelklick-Listener nur einmal registrieren (nicht je Layoutwechsel).
+        attachmentList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2) openSelectedAttachment();
+            }
+        });
+        // R-016/D5: Suche entprellt (300 ms nach dem letzten Tastendruck statt
+        // Reload bei JEDEM Tastendruck).
+        Debouncer searchDebounce = new Debouncer(300, this::reloadMessages);
         searchField.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { reloadMessages(); }
-            public void removeUpdate(DocumentEvent e) { reloadMessages(); }
-            public void changedUpdate(DocumentEvent e) { reloadMessages(); }
+            public void insertUpdate(DocumentEvent e) { searchDebounce.call(); }
+            public void removeUpdate(DocumentEvent e) { searchDebounce.call(); }
+            public void changedUpdate(DocumentEvent e) { searchDebounce.call(); }
         });
         quickFilter.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { reloadMessages(); }
-            public void removeUpdate(DocumentEvent e) { reloadMessages(); }
-            public void changedUpdate(DocumentEvent e) { reloadMessages(); }
+            public void insertUpdate(DocumentEvent e) { searchDebounce.call(); }
+            public void removeUpdate(DocumentEvent e) { searchDebounce.call(); }
+            public void changedUpdate(DocumentEvent e) { searchDebounce.call(); }
         });
 
         buildMenus();
@@ -172,49 +193,14 @@ public final class MailFrame extends JFrame {
     }
 
     private void buildToolBar() {
-        toolBar.setFloatable(false);
-        toolBar.removeAll();
-        accountBox.setToolTipText(I18n.tr("account.switch"));
-        accountBox.setPreferredSize(new Dimension(200, 28));
-        accountBox.setMaximumSize(new Dimension(220, 28));
-        if (accountBox.getItemListeners().length == 0) {
-            accountBox.addActionListener(e -> onAccountSelected());
-        }
-        toolBar.add(accountBox);
-        toolBar.addSeparator();
-        JButton newBtn = new JButton(I18n.tr("toolbar.new"));
-        JButton replyBtn = new JButton(I18n.tr("toolbar.reply"));
-        JButton fwdBtn = new JButton(I18n.tr("toolbar.forward"));
-        JButton readBtn = new JButton(I18n.tr("toolbar.read"));
-        JButton delBtn = new JButton(I18n.tr("toolbar.delete"));
-        newBtn.addActionListener(e -> openCompose());
-        replyBtn.addActionListener(e -> replyToSelected());
-        fwdBtn.addActionListener(e -> forwardSelected());
-        readBtn.addActionListener(e -> markSelectedRead());
-        delBtn.addActionListener(e -> deleteSelected());
-        for (JButton b : new JButton[]{newBtn, replyBtn, fwdBtn, readBtn, delBtn}) {
-            b.setFocusable(false);
-            toolBar.add(b);
-        }
-        prevPageBtn = new JButton(I18n.tr("paging.prev"));
-        nextPageBtn = new JButton(I18n.tr("paging.next"));
-        prevPageBtn.setToolTipText(I18n.tr("paging.prev.tip"));
-        nextPageBtn.setToolTipText(I18n.tr("paging.next.tip"));
-        prevPageBtn.addActionListener(e -> changePage(-1));
-        nextPageBtn.addActionListener(e -> changePage(1));
-        for (JButton b : new JButton[]{prevPageBtn, nextPageBtn}) {
-            b.setFocusable(false);
-            toolBar.add(b);
-        }
-        toolBar.add(Box.createHorizontalGlue());
-        if (layout == LayoutPreset.OUTLOOK || layout == LayoutPreset.GMAIL) {
-            searchField.setPreferredSize(new Dimension(280, 28));
-            searchField.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(new Color(0xC8D2DC)),
-                    BorderFactory.createEmptyBorder(2, 4, 2, 4)));
-            toolBar.add(searchField);
-        }
-        toolBar.revalidate();
+        // R-005/R-008: Aufbau extrahiert (ToolBarAssembler), Suchfeld in allen Layouts.
+        ToolBarAssembler.PagingButtons paging = ToolBarAssembler.assemble(toolBar, accountBox,
+                searchField, layout, new ToolBarAssembler.Actions(
+                        this::openCompose, this::replyToSelected, this::forwardSelected,
+                        this::markSelectedRead, this::deleteSelected,
+                        () -> changePage(-1), () -> changePage(1)));
+        prevPageBtn = paging.prev();
+        nextPageBtn = paging.next();
     }
 
     private JMenuBar buildMenus() {
@@ -296,6 +282,8 @@ public final class MailFrame extends JFrame {
         thr.addActionListener(e -> {
             groupedThreads = thr.isSelected();
             settings.put("group.threads", String.valueOf(groupedThreads));
+            // R-007: beim Einschalten Threads des aktuellen Ordners berechnen.
+            if (groupedThreads) rethreadCurrentFolder();
             reloadMessages();
         });
         view.add(thr);
@@ -407,7 +395,11 @@ public final class MailFrame extends JFrame {
             case GMAIL -> {
                 foldersScroll.setPreferredSize(new Dimension(180, 100));
                 JPanel listWrap = new JPanel(new BorderLayout());
-                listWrap.add(tableScroll, BorderLayout.CENTER);
+                // R-008: Gmail hatte keinen Lesebereich — Liste oben, Leser unten.
+                JSplitPane inner = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, readerHost);
+                inner.setResizeWeight(0.5);
+                lastSplitA = inner;
+                listWrap.add(inner, BorderLayout.CENTER);
                 JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, foldersScroll, listWrap);
                 outer.setResizeWeight(0.15);
                 lastSplitB = outer;
@@ -507,7 +499,7 @@ public final class MailFrame extends JFrame {
         currentAccountName = accountName;
         accountId = store.accountIdByName(accountName);
         // Standard-Ordner sicherstellen — auch fuer Demo- und Bestandskonten (M4-008)
-        for (String folder : new String[]{"Posteingang", "Gesendet", "Archiv", "Papierkorb"}) {
+        for (String folder : MailStore.DEFAULT_FOLDERS) { // R-014 (C6)
             store.getOrCreateFolder(accountId, folder);
         }
         folderModel.clear();
@@ -529,7 +521,20 @@ public final class MailFrame extends JFrame {
         String host = acc == null || acc.host() == null ? "-" : acc.host();
         accountHeader.setText(I18n.tr("account.header", accountName, host));
         updateSyncStatusLabel();
+        // R-007: Threads beim Laden des Kontos berechnen (Bestand ohne Sync).
+        rethreadCurrentFolder();
         reloadMessages();
+    }
+
+    /** R-007: Threading des aktuell gewaehlten Ordners (Fehler nicht in die UI reichen). */
+    private void rethreadCurrentFolder() {
+        Long folderId = currentFolderDisplay == null ? null : folders.get(currentFolderDisplay);
+        if (folderId == null) return;
+        try {
+            store.rethread(folderId);
+        } catch (SQLException e) {
+            statusLeft.setText("Threading: " + e.getMessage());
+        }
     }
 
     /** Konto-Umschalter: Wechsel lädt Ordner + Mails des gewählten Kontos. */
@@ -549,10 +554,10 @@ public final class MailFrame extends JFrame {
 
     private String folderKeyFor(String dbName) {
         return switch (dbName) {
-            case "Posteingang" -> "folder.inbox";
-            case "Gesendet" -> "folder.sent";
-            case "Archiv" -> "folder.archive";
-            case "Papierkorb" -> "folder.trash";
+            case MailStore.FOLDER_INBOX -> "folder.inbox";
+            case MailStore.FOLDER_SENT -> "folder.sent";
+            case MailStore.FOLDER_ARCHIVE -> "folder.archive";
+            case MailStore.FOLDER_TRASH -> "folder.trash";
             default -> "folder.inbox";
         };
     }
@@ -580,9 +585,11 @@ public final class MailFrame extends JFrame {
             int offset = pageIndex * PAGE_SIZE;
             long total;
             if (isTrashSelected()) {
-                total = store.countDeleted(folderId);
-                if (q.isBlank()) rows = store.listDeleted(folderId, PAGE_SIZE, offset);
-                else { rows = store.listDeleted(folderId, Integer.MAX_VALUE, 0); offset = 0; }
+                // R-003: Papierkorb = deleted=1 ueber ALLE Ordner des Kontos
+                // (setDeleted verschiebt folder_id nicht).
+                total = store.countDeletedInAccount(accountId);
+                if (q.isBlank()) rows = store.listDeletedInAccount(accountId, PAGE_SIZE, offset);
+                else { rows = store.listDeletedInAccount(accountId, Integer.MAX_VALUE, 0); offset = 0; }
                 if (!q.isBlank()) {
                     String needle = q.toLowerCase(Locale.ROOT);
                     rows = rows.stream().filter(m ->
@@ -624,6 +631,9 @@ public final class MailFrame extends JFrame {
 
     /** M4-006: Leiste unter dem Leser mit Anhaengen (Oeffnen = temporaer speichern und starten). */
     private void buildAttachmentPanel(JScrollPane readerScroll) {
+        // R-016/D5: Panel bei jedem Layoutwechsel leeren — frueher stapelten sich
+        // Komponenten und Listener, ein Doppelklick oeffnete Anhaenge mehrfach.
+        attachmentPanel.removeAll();
         attachmentLabel.setFont(attachmentLabel.getFont().deriveFont(Font.BOLD, 11f));
         attachmentLabel.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
         attachmentList.setVisibleRowCount(3);
@@ -632,15 +642,10 @@ public final class MailFrame extends JFrame {
                     int index, boolean selected, boolean focused) {
                 super.getListCellRendererComponent(list, value, index, selected, focused);
                 if (value instanceof MailStore.StoredAttachment a) {
-                    setText(a.fileName() + "  (" + humanSize(a.size()) + ")");
+                    setText(a.fileName() + "  (" + Sizes.human(a.size()) + ")");
                     setToolTipText(a.mimeType() + (a.onDisk() ? "" : " · nur Metadaten"));
                 }
                 return this;
-            }
-        });
-        attachmentList.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
-                if (e.getClickCount() == 2) openSelectedAttachment();
             }
         });
         JButton openBtn = new JButton(I18n.tr("attach.open"));
@@ -684,20 +689,35 @@ public final class MailFrame extends JFrame {
     private void openSelectedAttachment() {
         MailStore.StoredAttachment a = selectedAttachment();
         if (a == null) { statusLeft.setText(I18n.tr("attach.noselection")); return; }
-        new SwingWorker<java.nio.file.Path, Void>() {
-            @Override protected java.nio.file.Path doInBackground() throws Exception {
-                return writeTempAttachment(a);
+        // R-009: Daten lesen + Policy im Hintergrund, Dialog/Entscheidung auf dem EDT,
+        // Temp-Datei erst NACH Freigabe schreiben.
+        new SwingWorker<AttachmentData, Void>() {
+            @Override protected AttachmentData doInBackground() throws Exception {
+                return readAndCheck(a);
             }
             @Override protected void done() {
                 try {
-                    java.nio.file.Path file = get();
-                    if (file == null) { statusLeft.setText(I18n.tr("attach.nodesk")); return; }
-                    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                        Desktop.getDesktop().open(file.toFile());
-                        statusLeft.setText(I18n.tr("attach.opened", a.fileName()));
-                    } else {
-                        statusLeft.setText(I18n.tr("attach.noopen"));
-                    }
+                    AttachmentData d = get();
+                    if (d == null) { statusLeft.setText(I18n.tr("attach.nodesk")); return; }
+                    if (!attachmentAllowed(d)) return;
+                    new SwingWorker<java.nio.file.Path, Void>() {
+                        @Override protected java.nio.file.Path doInBackground() throws Exception {
+                            return writeTempAttachment(a, d.data());
+                        }
+                        @Override protected void done() {
+                            try {
+                                java.nio.file.Path file = get();
+                                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                                    Desktop.getDesktop().open(file.toFile());
+                                    statusLeft.setText(I18n.tr("attach.opened", a.fileName()));
+                                } else {
+                                    statusLeft.setText(I18n.tr("attach.noopen"));
+                                }
+                            } catch (Exception e) {
+                                statusLeft.setText(I18n.tr("attach.err", e.getMessage()));
+                            }
+                        }
+                    }.execute();
                 } catch (Exception e) {
                     statusLeft.setText(I18n.tr("attach.err", e.getMessage()));
                 }
@@ -709,19 +729,33 @@ public final class MailFrame extends JFrame {
         MailStore.StoredAttachment a = selectedAttachment();
         if (a == null) { statusLeft.setText(I18n.tr("attach.noselection")); return; }
         JFileChooser fc = new JFileChooser();
-        fc.setSelectedFile(new java.io.File(a.fileName()));
+        // R-009: Vorschlagsname entschaerft (kein Pfad/Traversierung aus der Mail).
+        fc.setSelectedFile(new java.io.File(AttachmentNames.sanitize(a.fileName())));
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         java.io.File target = fc.getSelectedFile();
-        new SwingWorker<byte[], Void>() {
-            @Override protected byte[] doInBackground() throws Exception {
-                return store.readAttachment(a);
+        new SwingWorker<AttachmentData, Void>() {
+            @Override protected AttachmentData doInBackground() throws Exception {
+                return readAndCheck(a);
             }
             @Override protected void done() {
                 try {
-                    byte[] data = get();
-                    if (data == null) { statusLeft.setText(I18n.tr("attach.nodesk")); return; }
-                    java.nio.file.Files.write(target.toPath(), data);
-                    statusLeft.setText(I18n.tr("attach.saved", target.getAbsolutePath()));
+                    AttachmentData d = get();
+                    if (d == null) { statusLeft.setText(I18n.tr("attach.nodesk")); return; }
+                    if (!attachmentAllowed(d)) return;
+                    new SwingWorker<Void, Void>() {
+                        @Override protected Void doInBackground() throws Exception {
+                            java.nio.file.Files.write(target.toPath(), d.data());
+                            return null;
+                        }
+                        @Override protected void done() {
+                            try {
+                                get();
+                                statusLeft.setText(I18n.tr("attach.saved", target.getAbsolutePath()));
+                            } catch (Exception e) {
+                                statusLeft.setText(I18n.tr("attach.err", e.getMessage()));
+                            }
+                        }
+                    }.execute();
                 } catch (Exception e) {
                     statusLeft.setText(I18n.tr("attach.err", e.getMessage()));
                 }
@@ -729,20 +763,38 @@ public final class MailFrame extends JFrame {
         }.execute();
     }
 
-    /** Anhang in ein Temp-Verzeichnis schreiben (fuer Desktop.open). */
-    private java.nio.file.Path writeTempAttachment(MailStore.StoredAttachment a) throws Exception {
+    /** R-009: Anhang-Daten + Policy-Urteil (im Hintergrund berechnet). */
+    private record AttachmentData(byte[] data, AttachmentPolicy.Result result) { }
+
+    private AttachmentData readAndCheck(MailStore.StoredAttachment a) throws Exception {
         byte[] data = store.readAttachment(a);
         if (data == null) return null;
-        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("mailclient-att-");
-        java.nio.file.Path file = dir.resolve(a.fileName());
-        java.nio.file.Files.write(file, data);
-        return file;
+        return new AttachmentData(data, attachmentPolicy.checkAttachment(a.fileName(), data));
     }
 
-    private static String humanSize(long n) {
-        if (n < 1024) return n + " B";
-        if (n < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", n / 1024.0);
-        return String.format(Locale.ROOT, "%.1f MB", n / (1024.0 * 1024.0));
+    /** R-009: GESPERRT = harter Stopp, VERDAECHTIG = Warn-Dialog mit Entscheidung. EDT! */
+    private boolean attachmentAllowed(AttachmentData d) {
+        if (d.result().isBlocked()) {
+            JOptionPane.showMessageDialog(this,
+                    I18n.tr("attach.blocked.text", d.result().reason()),
+                    I18n.tr("attach.blocked.title"), JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        if (d.result().isSuspicious()) {
+            int choice = JOptionPane.showConfirmDialog(this,
+                    I18n.tr("attach.suspicious.text", d.result().reason()),
+                    I18n.tr("attach.suspicious.title"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            return choice == JOptionPane.YES_OPTION;
+        }
+        return true;
+    }
+
+    /** Anhang in ein Temp-Verzeichnis schreiben (fuer Desktop.open); Name entschaerft (R-009). */
+    private java.nio.file.Path writeTempAttachment(MailStore.StoredAttachment a, byte[] data) throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("mailclient-att-");
+        java.nio.file.Path file = dir.resolve(AttachmentNames.sanitize(a.fileName()));
+        java.nio.file.Files.write(file, data);
+        return file;
     }
 
     private void onMessageSelected() {
@@ -777,7 +829,20 @@ public final class MailFrame extends JFrame {
             loadAttachments(m);
             if (m.unseen()) {
                 store.setUnseen(m.id(), false);
-                reloadMessages();
+                // R-006: Reload setzt die Selektion zurueck — danach restaurieren,
+                // ohne den Body erneut zu laden.
+                long keepId = m.id();
+                restoringSelection = true;
+                try {
+                    reloadMessages();
+                    int modelRow = tableModel.indexOf(keepId);
+                    if (modelRow >= 0) {
+                        int viewRow = messageTable.convertRowIndexToView(modelRow);
+                        if (viewRow >= 0) messageTable.setRowSelectionInterval(viewRow, viewRow);
+                    }
+                } finally {
+                    restoringSelection = false;
+                }
             }
         } catch (SQLException e) {
             reader.setContentType("text/plain");
@@ -786,36 +851,47 @@ public final class MailFrame extends JFrame {
     }
 
     private void markSelectedRead() {
-        List<StoredMessage> rows = new ArrayList<>(visibleRows());
+        // R-004: nur die AUSGEWAEHLTEN Mails, nicht die ganze Seite.
+        List<StoredMessage> rows = selectedMessages();
+        if (rows.isEmpty()) {
+            statusRight.setText(I18n.tr("status.noselection"));
+            return;
+        }
         try {
             for (StoredMessage m : rows) store.setUnseen(m.id(), false);
             reloadMessages();
         } catch (SQLException ignored) { }
         // M4-008: Flag-Aenderung zusaetzlich zum IMAP-Server spiegeln (im Hintergrund).
-        pushFlagRemote(rows, false);
+        // R-004: immer unseen=false pushen (nicht den alten Zustand invertieren);
+        // DELETED/FLAGGED bleiben unangetastet (null).
+        pushFlagRemote(rows, false, null);
     }
 
     /**
      * M4-008: Spiegelt eine lokale Flag-Aenderung (gesehen bzw. geloescht) auf den
      * IMAP-Server. Laeuft im Hintergrund; Fehler landen in der Statuszeile.
+     * R-004: null = Flag nicht anfassen; der Remote-Ordner wird je Mail aus ihrem
+     * eigenen lokalen Ordner abgeleitet (Papierkorb-Ansicht!).
      */
-    private void pushFlagRemote(List<StoredMessage> changed, boolean deletedFlag) {
+    private void pushFlagRemote(List<StoredMessage> changed, Boolean unseen, Boolean deletedFlag) {
         if (changed == null || changed.isEmpty()) return;
         MailStore.StoredAccount acc = accountByName(currentAccountName);
         if (acc == null || !SyncService.hasCredentials(acc)
                 || "pop3".equalsIgnoreCase(acc.protocol())) {
             return; // Demo-/POP3-Konten haben keinen Server-Ordner fuer Flags
         }
-        String remoteFolder = remoteFolderFor(currentFolderDisplay);
         new SwingWorker<List<String>, Void>() {
             @Override protected List<String> doInBackground() {
                 SyncService sync = new SyncService();
-                List<String> errors = new ArrayList<>();
+                // R-015 (D2): ein Batch ueber EINE Verbindung statt eine Verbindung pro Mail.
+                List<SyncService.RemoteFlagChange> changes = new ArrayList<>();
                 for (StoredMessage m : changed) {
-                    SyncService.FlagResult r = sync.pushFlag(acc, m.messageId(), remoteFolder,
-                            !m.unseen(), null, deletedFlag);
-                    if (!r.ok() && r.error() != null) errors.add(m.subject() + ": " + r.error());
+                    changes.add(new SyncService.RemoteFlagChange(remoteFolderForMessage(m),
+                            m.messageId(), unseen, null, deletedFlag));
                 }
+                SyncService.FlagResult r = sync.pushFlags(acc, changes);
+                List<String> errors = new ArrayList<>();
+                if (!r.ok() && r.error() != null) errors.add(r.error());
                 return errors;
             }
             @Override protected void done() {
@@ -851,6 +927,23 @@ public final class MailFrame extends JFrame {
         return "INBOX";
     }
 
+    /** R-004: Remote-Ordner aus dem EIGENEN lokalen Ordner der Mail (nicht der Ansicht). */
+    private String remoteFolderForMessage(StoredMessage m) {
+        for (Map.Entry<String, Long> e : folders.entrySet()) {
+            if (e.getValue() == m.folderId()) return remoteFolderFor(e.getKey());
+        }
+        return "INBOX";
+    }
+
+    /** Alle aktuell selektierten Mails (R-004). */
+    private List<StoredMessage> selectedMessages() {
+        List<StoredMessage> out = new ArrayList<>();
+        for (int v : messageTable.getSelectedRows()) {
+            out.add(tableModel.rowAt(messageTable.convertRowIndexToModel(v)));
+        }
+        return out;
+    }
+
     // ---------- Aktionen: Compose, Antwort, Weiterleitung, Löschen ----------
 
     private StoredMessage selectedMessage() {
@@ -865,15 +958,7 @@ public final class MailFrame extends JFrame {
 
     private void openCompose() {
         // M4-007: Absender + SMTP-Konto aus dem aktiven Konto ableiten
-        String from = null;
-        try {
-            if (currentAccountName != null) {
-                for (MailStore.StoredAccount a : store.listAccounts()) {
-                    if (a.name().equals(currentAccountName)) { from = a.email(); break; }
-                }
-            }
-        } catch (SQLException ignored) { }
-        ComposeDialog.openNew(this, store, sentFolderId(), currentAccountName, from, this::reloadMessages);
+        ComposeDialog.openNew(this, store, sentFolderId(), currentAccountName, currentAccountEmail(), this::reloadMessages);
     }
 
     /** M4-003: Konto-Eingabemaske öffnen; nach Speichern Statusmeldung. */
@@ -946,13 +1031,24 @@ public final class MailFrame extends JFrame {
     }
 
     private void replyToSelected() {
-        withBodyOfSelected((m, body) ->
-                ComposeDialog.openReply(this, store, sentFolderId(), m, body, this::reloadMessages));
+        withBodyOfSelected((m, body) -> ComposeDialog.openReply(this, store, sentFolderId(), m, body,
+                currentAccountName, currentAccountEmail(), this::reloadMessages));
     }
 
     private void forwardSelected() {
-        withBodyOfSelected((m, body) ->
-                ComposeDialog.openForward(this, store, sentFolderId(), m, body, this::reloadMessages));
+        withBodyOfSelected((m, body) -> ComposeDialog.openForward(this, store, sentFolderId(), m, body,
+                currentAccountName, currentAccountEmail(), this::reloadMessages));
+    }
+
+    /** R-001: Absenderadresse des aktiven Kontos (null ohne Konto). */
+    private String currentAccountEmail() {
+        if (currentAccountName == null) return null;
+        try {
+            for (MailStore.StoredAccount a : store.listAccounts()) {
+                if (a.name().equals(currentAccountName)) return a.email();
+            }
+        } catch (SQLException ignored) { }
+        return null;
     }
 
     /** Textkörper async laden (kein DB-IO auf der EDT), dann Dialog öffnen. */
@@ -1006,7 +1102,7 @@ public final class MailFrame extends JFrame {
                 statusLeft.setText(inTrash
                         ? I18n.tr("status.purged", m.subject())
                         : I18n.tr("status.deleted", m.subject()));
-                if (!inTrash) pushFlagRemote(List.of(m), true);
+                if (!inTrash) pushFlagRemote(List.of(m), null, true);
                 reloadMessages();
             }
         }.execute();
@@ -1185,6 +1281,8 @@ public final class MailFrame extends JFrame {
         try {
             store.restore(m.id());
             statusLeft.setText(I18n.tr("status.restored", m.subject()));
+            // R-004: Wiederherstellen auch auf dem Server spiegeln (DELETED=false).
+            pushFlagRemote(List.of(m), null, false);
             reloadMessages();
         } catch (SQLException e) {
             statusLeft.setText(I18n.tr("sync.fail", m.subject(), e.getMessage()));
@@ -1193,13 +1291,12 @@ public final class MailFrame extends JFrame {
 
     /** M4-008: Papierkorb des aktuellen Kontos endgueltig leeren. */
     private void emptyTrash() {
-        Long folderId = currentFolderDisplay == null ? null : folders.get(currentFolderDisplay);
-        if (folderId == null || !isTrashSelected()) {
+        if (accountId < 0 || !isTrashSelected()) {
             statusLeft.setText(I18n.tr("status.nottrash"));
             return;
         }
         try {
-            int pending = store.countDeleted(folderId);
+            int pending = store.countDeletedInAccount(accountId);
             if (pending == 0) {
                 statusLeft.setText(I18n.tr("trash.empty.none"));
                 return;
@@ -1207,7 +1304,7 @@ public final class MailFrame extends JFrame {
             int ok = JOptionPane.showConfirmDialog(this, I18n.tr("trash.empty.confirm", pending),
                     I18n.tr("trash.empty.title"), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (ok != JOptionPane.YES_OPTION) return;
-            int removed = store.purgeDeleted(folderId);
+            int removed = store.purgeDeletedInAccount(accountId);
             statusLeft.setText(I18n.tr("status.trash.emptied", removed));
             reloadMessages();
         } catch (SQLException e) {

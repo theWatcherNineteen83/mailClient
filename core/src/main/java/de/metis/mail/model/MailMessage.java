@@ -159,6 +159,13 @@ public final class MailMessage {
     /**
      * Represents an email address with name and email address.
      */
+    /**
+     * Einfacher Name/E-Mail-Wertetraeger fuer ausgehende/angezeigte Adressen.
+     * R-014 (C6): bewusst NICHT mit {@link de.metis.mail.model.MailAddress}
+     * zusammengefuehrt — dort steckt ein strikter RFC-5322-Parser mit Validierung,
+     * hier ein reines DTO ohne Validierung. Zusammenlegung wuerde entweder das DTO
+     * aufblaehen oder die Parser-Validierung verlieren (siehe Review-Dokument).
+     */
     public static final class MailAddress {
         private final String name;
         private final String email;

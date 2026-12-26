@@ -10,6 +10,7 @@ import java.sql.Statement;
 /**
  * Persistiert UI-Einstellungen (Layout-Wahl, Sprache) in SQLite —
  * eigenes Key/Value-Table in derselben DB-Datei wie die Mails.
+ * R-016 (D6): Zugriff synchronisiert — eine Connection, mehrere Threads.
  */
 public final class UiSettings implements AutoCloseable {
 
@@ -22,7 +23,7 @@ public final class UiSettings implements AutoCloseable {
         }
     }
 
-    public String get(String key, String fallback) {
+    public synchronized String get(String key, String fallback) {
         try (PreparedStatement ps = conn.prepareStatement("SELECT value FROM ui_settings WHERE key=?")) {
             ps.setString(1, key);
             try (ResultSet rs = ps.executeQuery()) {
@@ -34,7 +35,7 @@ public final class UiSettings implements AutoCloseable {
         return fallback;
     }
 
-    public void put(String key, String value) {
+    public synchronized void put(String key, String value) {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO ui_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")) {
             ps.setString(1, key);
@@ -46,7 +47,7 @@ public final class UiSettings implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         try { conn.close(); } catch (SQLException ignored) { }
     }
 }

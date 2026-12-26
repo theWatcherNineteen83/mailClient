@@ -6,6 +6,7 @@ import de.metis.mail.model.MailMessage;
 import de.metis.mail.protocol.ImapMailClient;
 import de.metis.mail.protocol.Pop3MailClient;
 import de.metis.mail.spam.SpamHeuristicScorer;
+import de.metis.mail.spam.MessageScoring;
 
 import jakarta.mail.MessagingException;
 
@@ -58,20 +59,15 @@ public class MailSyncService {
             items.add(new SyncItem(m, score(m)));
         }
         int affected = store.upsertMessages(folderId, items);
+        // R-007/R-013: Threading gehoert zur Pipeline (App-Pfad wie M3).
+        store.rethread(folderId);
         LOG.info("Synced " + fetched.size() + " messages into folder " + folderId
                 + " (" + affected + " rows affected)");
         return affected;
     }
 
     private int score(MailMessage m) {
-        String fromHeader = m.getFrom().isEmpty()
-                ? null
-                : (m.getFrom().get(0).getName() == null ? "" : m.getFrom().get(0).getName())
-                        + " <" + m.getFrom().get(0).getEmail() + ">";
-        List<String> rp = m.getHeaders().get("Return-Path");
-        String returnPath = rp == null || rp.isEmpty() ? null : rp.get(0);
-        boolean hasAuth = m.getHeaders().containsKey("Authentication-Results");
-        String body = m.getPlainTextBody() != null ? m.getPlainTextBody() : m.getHtmlBody();
-        return scorer.score(fromHeader, returnPath, m.getSubject(), body, hasAuth);
+        // R-013: gemeinsames Scoring mit SyncService (eine Implementierung).
+        return MessageScoring.score(m, scorer);
     }
 }

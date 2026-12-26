@@ -33,24 +33,14 @@ public class SmtpMailClient implements AutoCloseable {
         this.session = Session.getInstance(buildProperties(config));
     }
 
-    private static Properties buildProperties(MailClientConfig config) {
+    static Properties buildProperties(MailClientConfig config) {
         Properties props = new Properties();
-        String prefix = "mail.smtp";
-        switch (config.security()) {
-            case SSL -> {
-                prefix = "mail.smtps";
-                props.setProperty("mail.smtps.ssl.enable", "true");
-                props.setProperty("mail.transport.protocol", "smtps");
-            }
-            case STARTTLS -> {
-                props.setProperty("mail.smtp.starttls.enable", "true");
-                props.setProperty("mail.transport.protocol", "smtp");
-            }
-            case NONE -> props.setProperty("mail.transport.protocol", "smtp");
-        }
+        // R-014 (C4): Security-Switch aus ConnectionHardening (eine Implementierung).
+        String prefix = ConnectionHardening.applySecurity(props, "mail.smtp", config.security(), false);
         props.setProperty(prefix + ".host", config.host());
         props.setProperty(prefix + ".port", String.valueOf(config.port()));
         props.setProperty(prefix + ".auth", "true");
+        ConnectionHardening.apply(props, prefix, config.security()); // R-011
         return props;
     }
 

@@ -28,42 +28,60 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 
 `.specify/constitution.md` → `spec.md` / `spec-ui.md` → `plan.md` → `tasks.md`.
 Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Evidenz nachziehen,
-README nur bei nutzersichtbarer Änderung. Reihenfolge der anstehenden Arbeit:
-**Review-Fixes (A/B) → Duplikate (C) → Performance (D) → neue Funktionen (F/M5)**,
-siehe `.specify/review-2026-12-26.md`.
+README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-016) ist abgeschlossen
+(291 Tests grün); offen: **R-017 (C8-Rest MailFrame-Struktur) → neue Funktionen (F) / M5
+Android**, dazu Strato-Livetest (braucht Georgs Zugangsdaten).
 
-## Bekannte Fallen (Stand 26.12.2026, Commit ff1bfeb)
+## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b, R-001…R-016 umgesetzt)
 
-Diese Punkte sind verifiziert — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
+Die Review-Befunde A/B/C1–C7/D/E/F1 sind behoben (291 Tests grün). Verbleibende Fakten
+und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
-1. **„FERTIG"-Status ≠ verdrahtet.** Mehrere M4-Features existieren als Klasse, sind aber im
-   App-Pfad nicht oder falsch angeschlossen (Threading, Reply/Forward-SMTP, Papierkorb,
-   Konto-Umschalter). Details: review-2026-12-26.md, Abschnitte A/C.
-2. **Header-Map ist unvollständig.** `MessageConverter.toMailMessage` kopiert nur 6 Header
-   (Message-ID, In-Reply-To, References, Authentication-Results, Return-Path, Content-Type).
-   `From` steht nur im Modell (`getFrom()`), nicht in `getHeaders()`. Wer Header liest, muss das
-   wissen (Spam-Score-Bug C1).
-3. **Ordner-Namen sind deutsche Konstanten** („Posteingang", „Gesendet", „Archiv",
-   „Papierkorb"), Anzeige läuft über I18n. Remote-Mapping ist fix INBOX/Sent/Trash
-   (`MailFrame.remoteFolderFor`), keine echten Server-Ordner.
-4. **Eine geteilte SQLite-Connection** (`MailStore.conn`) für alle Threads; Transaktionen
-   (`upsertMessages`, `applyThreadIds`) schalten AutoCommit darauf um. Nebenläufige Writes
-   sind damit nicht sicher (D6).
-5. **`folders.last_uid` existiert, wird aber nicht benutzt** — Sync ist immer „letzte 200 Mails
-   voll" (D1). Nicht auf inkrementellen Sync vertrauen.
-6. **Sanitizer ist regex-basiert** und hat bekannte Lücken (kaputte Tags B2, StackOverflow B3).
-   HTML-Sicherheit nicht als gegeben annehmen; die Browser-Vorschau hat zusätzlich CSP, die
-   integrierte JEditorPane-Ansicht nicht.
-7. **AttachmentPolicy prüft nur ausgehende Anhänge** im Composer; empfangene werden beim
-   Öffnen nicht geprüft, Dateiname ungeprüft als Pfad benutzt (B1/B4).
-8. **Zwei Sync-Pipelines:** `de.metis.mail.db.SyncService` (App) und
-   `de.metis.mail.sync.MailSyncService` (M3, Tests). Unterschiedliches Scoring (C1).
-9. **Zwei MailAddress-Typen:** `model.MailAddress` und innere Klasse `MailMessage.MailAddress`.
-10. **Demo-Daten werden beim Start neu gesät**, wenn das Konto „Georg Privat" fehlt
-    (`MailDesktopApp`). Aktuell enthält `DemoData` eine echt wirkende Adresse — vor allen
-    weiteren Arbeiten durch fiktive ersetzen (Abschnitt E des Reviews).
-11. **MboxSplitter trennt auf `>From ` statt `From `** — für Standard-mbox falsch (F1).
-    Der Kommentar „RFC 4180" ist falsch; mbox ist RFC 4155.
+1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
+   6 Header (Message-ID, In-Reply-To, References, Authentication-Results, Return-Path,
+   Content-Type). `From` steht nur im Modell (`getFrom()`). Das Spam-Scoring liest deshalb
+   über `de.metis.mail.spam.MessageScoring` aus dem Modell (C1-Fix) — wer selbst Header
+   liest, muss das wissen.
+2. **Ordner-Namen sind deutsche Konstanten**, jetzt EINZIG in `MailStore.FOLDER_INBOX/SENT/
+   ARCHIVE/TRASH` + `MailStore.DEFAULT_FOLDERS` definiert (`SyncService.INBOX_LOCAL` ist ein
+   Alias). Anzeige über I18n. Remote-Mapping ist fix INBOX/Sent/Trash
+   (`MailFrame.remoteFolderForMessage`), keine echten Server-Ordner.
+3. **Eine geteilte SQLite-Connection** (`MailStore.conn`) für alle Threads — jetzt sind alle
+   öffentlichen MailStore-Methoden `synchronized` (D6-Fix: serialisiert statt
+   Connection-pro-Thread). Transaktionen schalten AutoCommit um; Zugriffe außerhalb des
+   MailStore-Locks bleiben unsicher.
+4. **`folders.last_uid` wird benutzt** (D1-Fix): IMAP-Sync ist UID-inkrementell
+   (`fetchMessagesSinceUid`, FetchProfile-Prefetch), `last_uid` steigt nur vorwärts.
+   **Achtung RFC 3501:** `UID FETCH (last+1):*` liefert ohne neue Mails die LETZTE Mail
+   erneut (Range-Umkehr) — `ImapMailClient` filtert deshalb `UID > sinceUid`. Diesen Filter
+   nicht entfernen; `ImapUidBatchTest` deckt das ab.
+5. **Sanitizer ist ein linearer Zeichen-Scanner** (kein Regex mehr, B2/B3-Fix): kaputte Tags
+   werden escaped/verworfen, keine Backtracking-Explosion. Die Browser-Vorschau hat
+   zusätzlich CSP, die integrierte JEditorPane-Ansicht nicht.
+6. **AttachmentPolicy prüft jetzt auch empfangene Anhänge beim Öffnen** (B1/B4-Fix):
+   GESPERRT = Stopp, VERDAECHTIG = Rückfrage; Temp-Datei erst nach Freigabe, Name über
+   `AttachmentNames.sanitize`. Blockliste inkl. bat/cmd/ps1/psm1/cpl. ClamAV-Scan ist
+   weiterhin NICHT verdrahtet (F2-Backlog).
+7. **Zwei Sync-EntryPoint-Klassen bleiben:** `db.SyncService` (App) und `sync.MailSyncService`
+   (M3/Tests) — Scoring (`MessageScoring`) und Threading (`rethread`) sind aber vereinheitlicht
+   (C1-Fix). Wer Sync-Logik ändert, muss beide Pfade prüfen.
+8. **Zwei MailAddress-Typen — bewusst:** `model.MailAddress` ist ein strikter RFC-5322-Parser
+   mit Validierung, `MailMessage.MailAddress` ein reines Name/E-Mail-DTO. Nicht ohne Grund
+   zusammenlegen (C6, Javadoc-Querverweise).
+9. **Demo-Daten sind fiktiv** (RFC-2606 `example.com`, Konto „Demo-Konto") und werden nur
+   EINMAL gesät (`DemoData.seedOnce`, Marker in `ui_settings`) — ein gelöschtes Demo-Konto
+   kommt nicht zurück (E-Fix).
+10. **MboxSplitter trennt auf `From ` (RFC 4155)** und entstufft mboxrd (`>>From ` → genau
+    ein `>` entfernen, F1-Fix). `MboxSplitter` hat weiterhin keinen Aufrufer in der App
+    (Import-UI ist F-Backlog).
+11. **Java-Textblöcke entfernen trailing Whitespace**, und der Zeilenumbruch direkt nach dem
+    öffnenden `"""` ist Trenner, kein Inhalt. SQL per Textblock-Konkatenation braucht ein
+    explizites Leerzeichen (`"SELECT " + COLS + " " + """…`), sonst entsteht `SELECTid…`.
+12. **Spam-Scoring-Tests isolieren:** `missing_auth` gibt allein 20 Punkte — Tests müssen
+    einen `Authentication-Results`-Header setzen, um einzelne Regeln zu prüfen.
+13. **C8-Rest offen (R-017):** `MailFrame` ist trotz Extraktionen (ToolBarAssembler,
+    AttachmentNames, Debouncer, Sizes) noch ~1500 Zeilen; Menü/Leser/Aktionen weiter
+    aufteilen ist reine Strukturarbeit ohne Funktionsänderung.
 
 ## Konventionen
 

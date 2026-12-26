@@ -31,48 +31,12 @@ public final class CidResolver {
     private CidResolver() { }
 
     public static String inline(String sanitizedHtml, List<InlineImage> images) {
-        if (sanitizedHtml == null || !sanitizedHtml.toLowerCase(Locale.ROOT).contains("cid:")) {
-            return sanitizedHtml;
-        }
-        Map<String, InlineImage> byCid = new HashMap<>();
-        if (images != null) {
-            for (InlineImage img : images) {
-                if (img != null && img.contentId() != null && img.data() != null) {
-                    byCid.putIfAbsent(img.contentId().toLowerCase(Locale.ROOT), img);
-                }
-            }
-        }
-        Map<String, String> encoded = new HashMap<>(); // Cache: jedes Bild nur einmal kodieren
-        Matcher m = CID_SRC.matcher(sanitizedHtml);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String raw = m.group(1).replace("&amp;", "&");
-            InlineImage img = byCid.get(raw.toLowerCase(Locale.ROOT));
-            if (img == null) {
-                img = byCid.get(decode(raw).toLowerCase(Locale.ROOT));
-            }
-            String uri = null;
-            if (img != null) {
-                final InlineImage found = img;
-                uri = encoded.computeIfAbsent(
-                        found.contentId().toLowerCase(Locale.ROOT), k -> toDataUri(found));
-            }
-            String replacement = uri == null ? "" : "src=\"" + uri + "\"";
-            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
-        }
-        m.appendTail(out);
-        return out.toString();
+        return rewrite(sanitizedHtml, images, CidResolver::toDataUri);
     }
 
     private static String toDataUri(InlineImage img) {
-        String mime = img.mimeType() == null ? ""
-                : img.mimeType().split(";")[0].strip().toLowerCase(Locale.ROOT);
-        if (!ALLOWED.contains(mime) || img.data().length > MAX_IMAGE_BYTES) {
-            return null;
-        }
-        if (mime.equals("image/jpg")) {
-            mime = "image/jpeg";
-        }
+        String mime = allowedMime(img);
+        if (mime == null) return null;
         return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(img.data());
     }
 
@@ -99,10 +63,20 @@ public final class CidResolver {
     }
 
     public static String solveToFiles(String sanitizedHtml, List<InlineImage> images, Path dir, String msgKey) {
-        if (sanitizedHtml == null || !sanitizedHtml.toLowerCase(Locale.ROOT).contains("cid:")) {
-            return sanitizedHtml;
-        }
         Path msgDir = dir.resolve(sanitizeSegment(msgKey));
+        return rewrite(sanitizedHtml, images, img -> writeImageFile(img, msgDir));
+    }
+
+    /**
+     * R-014 (C3): EINE Ersetzungsschleife fuer data:- und file:-Ausgabe.
+     * Map-Aufbau, cid-Suche, &amp;-Dekodierung, URL-Decode-Fallback und
+     * Cache pro Content-Id sind identisch; nur die URI-Erzeugung unterscheidet sich.
+     */
+    private static String rewrite(String html, List<InlineImage> images,
+                                  java.util.function.Function<InlineImage, String> uriFor) {
+        if (html == null || !html.toLowerCase(Locale.ROOT).contains("cid:")) {
+            return html;
+        }
         Map<String, InlineImage> byCid = new HashMap<>();
         if (images != null) {
             for (InlineImage img : images) {
@@ -111,8 +85,8 @@ public final class CidResolver {
                 }
             }
         }
-        Map<String, String> fileUri = new HashMap<>();
-        Matcher m = CID_SRC.matcher(sanitizedHtml);
+        Map<String, String> cache = new HashMap<>(); // jedes Bild nur einmal verarbeiten
+        Matcher m = CID_SRC.matcher(html);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String raw = m.group(1).replace("&amp;", "&");
@@ -123,14 +97,24 @@ public final class CidResolver {
             String uri = null;
             if (img != null) {
                 final InlineImage found = img;
-                uri = fileUri.computeIfAbsent(
-                        found.contentId().toLowerCase(Locale.ROOT), k -> writeImageFile(found, msgDir));
+                uri = cache.computeIfAbsent(
+                        found.contentId().toLowerCase(Locale.ROOT), k -> uriFor.apply(found));
             }
             String replacement = uri == null ? "" : "src=\"" + uri + "\"";
             m.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** Normalisierter MIME-Typ oder null, wenn kein erlaubtes Rasterbild / zu gross. */
+    private static String allowedMime(InlineImage img) {
+        String mime = img.mimeType() == null ? ""
+                : img.mimeType().split(";")[0].strip().toLowerCase(Locale.ROOT);
+        if (!ALLOWED.contains(mime) || img.data().length > MAX_IMAGE_BYTES) {
+            return null;
+        }
+        return mime.equals("image/jpg") ? "image/jpeg" : mime;
     }
 
     private static String sanitizeSegment(String s) {
@@ -140,14 +124,11 @@ public final class CidResolver {
     }
 
     private static String writeImageFile(InlineImage img, Path dir) {
-        String mime = img.mimeType() == null ? ""
-                : img.mimeType().split(";")[0].strip().toLowerCase(Locale.ROOT);
-        if (!ALLOWED.contains(mime) || img.data().length > MAX_IMAGE_BYTES) {
-            return null;
-        }
+        String mime = allowedMime(img);
+        if (mime == null) return null;
         String ext = switch (mime) {
             case "image/png" -> "png";
-            case "image/jpeg", "image/jpg" -> "jpg";
+            case "image/jpeg" -> "jpg";
             case "image/gif" -> "gif";
             case "image/webp" -> "webp";
             default -> "bin";

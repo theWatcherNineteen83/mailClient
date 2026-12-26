@@ -31,10 +31,6 @@ public class HtmlSanitizer {
             "href", "src", "alt", "title", "width", "height"
     );
 
-    /** Matches an HTML tag (opening, closing, self-closing). */
-    private static final Pattern TAG_PATTERN =
-            Pattern.compile("<\\s*(/?)\\s*([a-zA-Z][a-zA-Z0-9-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>");
-
     /** Matches one attribute: name plus optional value (quoted or bare). */
     private static final Pattern ATTR_PATTERN =
             Pattern.compile("([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*(?:=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+)))?");
@@ -96,25 +92,71 @@ public class HtmlSanitizer {
         return result;
     }
 
-    /** Single-pass tag rewriting with proper tail handling. */
+    /**
+     * R-010 (Review B2/B3): Linearer Tag-Scanner statt Regex.
+     * Das fruehere TAG_PATTERN mit geschachtelten Alternativen konnte bei langen
+     * unquotierten Attributen/vielen Leerzeichen katastrophal backtracken bzw.
+     * einen StackOverflowError werfen (Java-Regex rekursiert pro Wiederholung).
+     * Dieser Scanner laeuft in O(n), ohne Rekursion, und verhaelt sich wie zuvor:
+     * nicht erlaubte Tags fallen weg (Text bleibt), Attribute werden gefiltert,
+     * unvollstaendige Tags bleiben literaler Text.
+     */
     private String rewrite(String work, List<String> removedItems, boolean stripRemoteImages) {
-        Matcher m = TAG_PATTERN.matcher(work);
         StringBuilder sb = new StringBuilder();
-        int last = 0;
-        while (m.find()) {
-            sb.append(work, last, m.start());
-            last = m.end();
+        int i = 0;
+        int n = work.length();
+        while (i < n) {
+            if (work.charAt(i) != '<') {
+                sb.append(work.charAt(i));
+                i++;
+                continue;
+            }
+            int j = i + 1;
+            while (j < n && Character.isWhitespace(work.charAt(j))) j++;
+            boolean closing = false;
+            if (j < n && work.charAt(j) == '/') {
+                closing = true;
+                j++;
+                while (j < n && Character.isWhitespace(work.charAt(j))) j++;
+            }
+            if (j >= n || !isNameStart(work.charAt(j))) {
+                sb.append('<'); // kein Tag — literal weiter
+                i++;
+                continue;
+            }
+            int nameStart = j;
+            j++;
+            while (j < n && isNameChar(work.charAt(j))) j++;
+            String tagName = work.substring(nameStart, j).toLowerCase(Locale.ROOT);
 
-            boolean closing = "/".equals(m.group(1));
-            String tagName = m.group(2).toLowerCase(Locale.ROOT);
-            String rawAttrs = m.group(3) == null ? "" : m.group(3);
-            boolean selfClosing = m.group().endsWith("/>");
+            // Attributbereich bis zum ersten unquotierten '>' scannen (linear).
+            int attrStart = j;
+            char quote = 0;
+            int end = -1;
+            while (j < n) {
+                char ch = work.charAt(j);
+                if (quote != 0) {
+                    if (ch == quote) quote = 0;
+                } else if (ch == '"' || ch == '\'') {
+                    quote = ch;
+                } else if (ch == '>') {
+                    end = j;
+                    break;
+                }
+                j++;
+            }
+            if (end < 0) {
+                // Unvollstaendiger Tag (kein '>' ausserhalb von Quotes): Rest bleibt Text.
+                sb.append(work, i, n);
+                break;
+            }
+            String rawAttrs = work.substring(attrStart, end);
+            boolean selfClosing = rawAttrs.endsWith("/");
+            if (selfClosing) rawAttrs = rawAttrs.substring(0, rawAttrs.length() - 1);
 
             if (!ALLOWED_TAGS.contains(tagName)) {
-                removedItems.add("tag:" + tagName);
-                continue; // drop tag, keep surrounding text
-            }
-            if (closing) {
+                removedItems.add("tag:" + tagName); // drop tag, keep surrounding text
+            } else if (closing) {
                 sb.append("</").append(tagName).append('>');
             } else {
                 sb.append('<').append(tagName)
@@ -122,9 +164,17 @@ public class HtmlSanitizer {
                                 stripRemoteImages && "img".equals(tagName)));
                 sb.append(selfClosing ? "/>" : ">");
             }
+            i = end + 1;
         }
-        sb.append(work.substring(last));
         return sb.toString();
+    }
+
+    private static boolean isNameStart(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean isNameChar(char c) {
+        return isNameStart(c) || (c >= '0' && c <= '9') || c == '-';
     }
 
     /** Keeps only whitelisted attributes with safe values. */

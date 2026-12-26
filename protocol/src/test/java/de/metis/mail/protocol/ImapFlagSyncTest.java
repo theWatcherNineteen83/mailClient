@@ -118,4 +118,80 @@ class ImapFlagSyncTest {
             assertFalse(client.applyFlags("INBOX", "<does-not-exist@example.com>", false, null, false));
         }
     }
+
+    /**
+     * R-004 (Review A4): Gelesen-Markieren einer bereits gelesenen Mail darf sie
+     * nicht wieder ungelesen machen; null-Flags duerfen andere Flags nicht anfassen.
+     * Eigene frische Mail, damit DELETED-Zustaende anderer Tests nicht stoeren.
+     */
+    @Test
+    void markingReadTwiceKeepsSeenAndDoesNotTouchOtherFlags() throws Exception {
+        String storedId = deliverFresh("read-twice");
+        try (ImapMailClient client = new ImapMailClient(config())) {
+            client.connect();
+            // Erst FLAGGED setzen, dann zweimal "gelesen" (unseen=false) pushen.
+            assertTrue(client.applyFlags("INBOX", storedId, null, Boolean.TRUE, null));
+            assertTrue(client.applyFlags("INBOX", storedId, false, null, null));
+            assertTrue(client.applyFlags("INBOX", storedId, false, null, null));
+        }
+        Message m = messageById(storedId);
+        assertTrue(m.isSet(Flags.Flag.SEEN), "gelesene Mail bleibt gelesen (keine Inversion)");
+        assertTrue(m.isSet(Flags.Flag.FLAGGED), "FLAGGED bleibt unangetastet");
+        assertFalse(m.isSet(Flags.Flag.DELETED), "DELETED wurde nicht faelschlich gesetzt");
+    }
+
+    @Test
+    void nullFlagsLeaveEverythingUntouched() throws Exception {
+        String storedId = deliverFresh("null-flags");
+        try (ImapMailClient client = new ImapMailClient(config())) {
+            client.connect();
+            assertTrue(client.applyFlags("INBOX", storedId, true, null, null));
+            assertTrue(client.applyFlags("INBOX", storedId, null, null, null));
+        }
+        Message m = messageById(storedId);
+        assertFalse(m.isSet(Flags.Flag.SEEN), "unseen=true bleibt erhalten");
+        assertFalse(m.isSet(Flags.Flag.DELETED));
+    }
+
+    /** Frische Mail zustellen und die serverseitige Message-ID zurueckgeben. */
+    private String deliverFresh(String subject) throws Exception {
+        MimeMessage msg = new MimeMessage(Session.getInstance(new Properties()));
+        msg.setFrom(new InternetAddress("sender@example.com"));
+        msg.setRecipients(Message.RecipientType.TO, USER);
+        msg.setSubject(subject);
+        msg.setSentDate(new Date());
+        msg.setText("body " + subject);
+        try (Transport transport = Session.getInstance(new Properties()).getTransport("smtp")) {
+            transport.connect("127.0.0.1", SMTP.getPort(), USER, PASS);
+            transport.sendMessage(msg, msg.getAllRecipients());
+        }
+        greenMail.waitForIncomingEmail(5000, 1);
+        Properties props = new Properties();
+        props.setProperty("mail.store.protocol", "imap");
+        Store store = Session.getInstance(props).getStore("imap");
+        store.connect("127.0.0.1", IMAP.getPort(), USER, PASS);
+        Folder inbox = store.getFolder("INBOX");
+        inbox.open(Folder.READ_ONLY);
+        try {
+            Message last = inbox.getMessage(inbox.getMessageCount());
+            return last.getHeader("Message-ID")[0].trim().replaceAll("^<|>$", "");
+        } finally {
+            inbox.close(false);
+            store.close();
+        }
+    }
+
+    private Message messageById(String storedId) throws Exception {
+        Properties props = new Properties();
+        props.setProperty("mail.store.protocol", "imap");
+        Store store = Session.getInstance(props).getStore("imap");
+        store.connect("127.0.0.1", IMAP.getPort(), USER, PASS);
+        Folder inbox = store.getFolder("INBOX");
+        inbox.open(Folder.READ_WRITE);
+        for (Message m : inbox.getMessages()) {
+            String[] h = m.getHeader("Message-ID");
+            if (h != null && h[0].trim().replaceAll("^<|>$", "").equals(storedId)) return m;
+        }
+        throw new IllegalStateException("Mail nicht gefunden: " + storedId);
+    }
 }

@@ -45,8 +45,11 @@ public class AttachmentPolicy {
     }
 
     // Endungen, die direkt gesperrt werden
+    // R-009 (Review B4): bat/cmd/ps1/psm1/cpl ergaenzt — alles direkt ausfuehrbare
+    // Windows-Skripte/Systemsteuerungs-Applets.
     private static final Set<String> BLOCKED_EXTENSIONS = Set.of(
-            "exe", "msi", "scr", "com", "pif", "vbs", "js", "jsm", "hta", "wsf", "lnk", "jar"
+            "exe", "msi", "scr", "com", "pif", "vbs", "js", "jsm", "hta", "wsf", "lnk", "jar",
+            "bat", "cmd", "ps1", "psm1", "cpl"
     );
 
     // Regulaerer Ausdruck zur Erkennung mehrfacher Punkt-Endungen im Dateinamen

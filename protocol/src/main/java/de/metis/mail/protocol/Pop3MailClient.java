@@ -46,23 +46,13 @@ public class Pop3MailClient implements AutoCloseable {
         this.session = Session.getInstance(buildProperties(config));
     }
 
-    private static Properties buildProperties(MailClientConfig config) {
+    static Properties buildProperties(MailClientConfig config) {
         Properties props = new Properties();
-        String prefix = "mail.pop3";
-        switch (config.security()) {
-            case SSL -> {
-                prefix = "mail.pop3s";
-                props.setProperty("mail.pop3s.ssl.enable", "true");
-                props.setProperty("mail.store.protocol", "pop3s");
-            }
-            case STARTTLS -> {
-                props.setProperty("mail.pop3.starttls.enable", "true");
-                props.setProperty("mail.store.protocol", "pop3");
-            }
-            case NONE -> props.setProperty("mail.store.protocol", "pop3");
-        }
+        // R-014 (C4): Security-Switch aus ConnectionHardening (eine Implementierung).
+        String prefix = ConnectionHardening.applySecurity(props, "mail.pop3", config.security(), true);
         props.setProperty(prefix + ".host", config.host());
         props.setProperty(prefix + ".port", String.valueOf(config.port()));
+        ConnectionHardening.apply(props, prefix, config.security()); // R-011
         return props;
     }
 

@@ -4,6 +4,7 @@ import de.metis.mail.model.MailMessage;
 import de.metis.mail.security.AuthenticationResultsParser;
 import de.metis.mail.security.SecretProtector;
 import de.metis.mail.storage.SearchQueryBuilder;
+import de.metis.mail.threading.MessageThreader;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -65,15 +66,42 @@ public class MailStore implements AutoCloseable {
             VALUES (?,?,?,?,?,?)
             """;
 
+    /** R-014 (C2): PRAGMA-Spaltenpruefung + ALTER nur einmal implementiert. */
+    private static void addColumnsIfMissing(Statement s, String table, String[] cols) throws SQLException {
+        for (String col : cols) {
+            String name = col.split(" ")[0];
+            boolean present = false;
+            try (ResultSet rs = s.executeQuery("PRAGMA table_info(" + table + ")")) {
+                while (rs.next()) {
+                    if (name.equalsIgnoreCase(rs.getString("name"))) { present = true; break; }
+                }
+            }
+            if (!present) s.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + col);
+        }
+    }
+
     private final Connection conn;
     private final Path attachmentsDir; // nullable: metadata-only mode
 
     /** Optionaler Schutz fuer Passwoerter in der Ablage (M4-003: Keyring). */
     private SecretProtector protector = SecretProtector.NONE;
 
+    /**
+     * R-016 (D4): PBKDF2-Entschluesselung kostet ~40 ms PRO Konto PRO Aufruf.
+     * Cache keyed by Ciphertext — neue Passwoerter erzeugen neuen Ciphertext,
+     * dadurch keine Invalidierung noetig. Zugriff nur unter dem MailStore-Lock.
+     */
+    private final java.util.Map<String, String> revealCache = new java.util.HashMap<>();
+
+    private String revealCached(String ciphertext) {
+        if (ciphertext == null) return null;
+        return revealCache.computeIfAbsent(ciphertext, protector::reveal);
+    }
+
     /** Installiert den Schutz fuer Konto-Passwoerter (z. B. KeyringFileProtector). */
-    public void setSecretProtector(SecretProtector protector) {
+    public synchronized void setSecretProtector(SecretProtector protector) {
         this.protector = protector == null ? SecretProtector.NONE : protector;
+        revealCache.clear();
     }
 
     /**
@@ -123,17 +151,8 @@ public class MailStore implements AutoCloseable {
                         created_at TEXT NOT NULL DEFAULT (datetime('now'))
                     )""");
             // Migration v1 -> v2: fehlende Spalten an bestehenden accounts-Tabellen ergänzen
-            for (String col : new String[]{"email TEXT", "password TEXT",
-                    "security TEXT NOT NULL DEFAULT 'ssl'", "smtp_security TEXT NOT NULL DEFAULT 'ssl'"}) {
-                String name = col.split(" ")[0];
-                boolean present = false;
-                try (ResultSet rs = s.executeQuery("PRAGMA table_info(accounts)")) {
-                    while (rs.next()) {
-                        if (name.equalsIgnoreCase(rs.getString("name"))) { present = true; break; }
-                    }
-                }
-                if (!present) s.executeUpdate("ALTER TABLE accounts ADD COLUMN " + col);
-            }
+            addColumnsIfMissing(s, "accounts", new String[]{"email TEXT", "password TEXT",
+                    "security TEXT NOT NULL DEFAULT 'ssl'", "smtp_security TEXT NOT NULL DEFAULT 'ssl'"});
             s.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS folders (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -179,24 +198,9 @@ public class MailStore implements AutoCloseable {
                         content_id TEXT
                     )""");
             // Migration v2 -> v3: Authentifizierungs-Ergebnisse (SPF/DKIM/DMARC) je Mail
-            for (String col : new String[]{"auth_spf TEXT", "auth_dkim TEXT", "auth_dmarc TEXT"}) {
-                String name = col.split(" ")[0];
-                boolean present = false;
-                try (ResultSet rs = s.executeQuery("PRAGMA table_info(messages)")) {
-                    while (rs.next()) {
-                        if (name.equalsIgnoreCase(rs.getString("name"))) { present = true; break; }
-                    }
-                }
-                if (!present) s.executeUpdate("ALTER TABLE messages ADD COLUMN " + col);
-            }
+            addColumnsIfMissing(s, "messages", new String[]{"auth_spf TEXT", "auth_dkim TEXT", "auth_dmarc TEXT"});
             // Migration v3 -> v4: Content-ID fuer Inline-Bilder (cid:) je Anhang
-            boolean hasContentId = false;
-            try (ResultSet rs = s.executeQuery("PRAGMA table_info(attachments)")) {
-                while (rs.next()) {
-                    if ("content_id".equalsIgnoreCase(rs.getString("name"))) { hasContentId = true; break; }
-                }
-            }
-            if (!hasContentId) s.executeUpdate("ALTER TABLE attachments ADD COLUMN content_id TEXT");
+            addColumnsIfMissing(s, "attachments", new String[]{"content_id TEXT"});
             s.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_folder_date ON messages(folder_id, sent_date DESC)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_message_id ON messages(message_id)");
@@ -215,7 +219,24 @@ public class MailStore implements AutoCloseable {
 
     // ---------- accounts & folders ----------
 
-    public long createAccount(String name, String protocol, String host, int port,
+    /** R-014 (C2): Konto-Bindung (Parameter 1..11) einmal fuer INSERT und UPDATE. */
+    private void bindAccount(PreparedStatement ps, String name, String email, String protocol,
+                             String host, int port, String security, String smtpHost, int smtpPort,
+                             String smtpSecurity, String username, String password) throws SQLException {
+        ps.setString(1, name);
+        ps.setString(2, email);
+        ps.setString(3, protocol);
+        ps.setString(4, host);
+        ps.setInt(5, port);
+        ps.setString(6, security);
+        ps.setString(7, smtpHost);
+        ps.setInt(8, smtpPort);
+        ps.setString(9, smtpSecurity);
+        ps.setString(10, username);
+        ps.setString(11, protector.protect(password));
+    }
+
+    public synchronized long createAccount(String name, String protocol, String host, int port,
                               String smtpHost, int smtpPort, String username) throws SQLException {
         return createAccount(name, null, protocol, host, port, "ssl", smtpHost, smtpPort, "ssl", username, null);
     }
@@ -224,7 +245,7 @@ public class MailStore implements AutoCloseable {
      * M4-003 (vollständig): Konto mit allen Verbindungsdaten anlegen/aktualisieren.
      * Hinweis: Das Passwort liegt aktuell KLARTEXT in SQLite — Keyring/VS-Ablage folgt.
      */
-    public long createAccount(String name, String email, String protocol, String host, int port,
+    public synchronized long createAccount(String name, String email, String protocol, String host, int port,
                               String security, String smtpHost, int smtpPort, String smtpSecurity,
                               String username, String password) throws SQLException {
         String sql = """
@@ -237,24 +258,15 @@ public class MailStore implements AutoCloseable {
                     smtp_security=excluded.smtp_security, username=excluded.username, password=excluded.password
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, name);
-            ps.setString(2, email);
-            ps.setString(3, protocol);
-            ps.setString(4, host);
-            ps.setInt(5, port);
-            ps.setString(6, security);
-            ps.setString(7, smtpHost);
-            ps.setInt(8, smtpPort);
-            ps.setString(9, smtpSecurity);
-            ps.setString(10, username);
-            ps.setString(11, protector.protect(password));
+            bindAccount(ps, name, email, protocol, host, port, security,
+                    smtpHost, smtpPort, smtpSecurity, username, password);
             ps.executeUpdate();
         }
         return accountIdByName(name);
     }
 
     /** Alle Konten inkl. Verbindungsdaten (Reihenfolge: Anlage). */
-    public List<StoredAccount> listAccounts() throws SQLException {
+    public synchronized List<StoredAccount> listAccounts() throws SQLException {
         List<StoredAccount> out = new ArrayList<>();
         try (Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery(
@@ -263,14 +275,14 @@ public class MailStore implements AutoCloseable {
                 out.add(new StoredAccount(rs.getLong(1), rs.getString(2), rs.getString(3),
                         rs.getString(4), rs.getString(5), rs.getInt(6), rs.getString(7),
                         rs.getString(8), rs.getInt(9), rs.getString(10), rs.getString(11),
-                        protector.reveal(rs.getString(12))));
+                        revealCached(rs.getString(12))));
             }
         }
         return out;
     }
 
     /** M4-003: bestehendes Konto aktualisieren — ID bleibt stabil, Ordner und Mails bleiben erhalten. */
-    public int updateAccount(long id, String name, String email, String protocol, String host, int port,
+    public synchronized int updateAccount(long id, String name, String email, String protocol, String host, int port,
                              String security, String smtpHost, int smtpPort, String smtpSecurity,
                              String username, String password) throws SQLException {
         String sql = """
@@ -279,24 +291,15 @@ public class MailStore implements AutoCloseable {
                 WHERE id=?
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, name);
-            ps.setString(2, email);
-            ps.setString(3, protocol);
-            ps.setString(4, host);
-            ps.setInt(5, port);
-            ps.setString(6, security);
-            ps.setString(7, smtpHost);
-            ps.setInt(8, smtpPort);
-            ps.setString(9, smtpSecurity);
-            ps.setString(10, username);
-            ps.setString(11, protector.protect(password));
+            bindAccount(ps, name, email, protocol, host, port, security,
+                    smtpHost, smtpPort, smtpSecurity, username, password);
             ps.setLong(12, id);
             return ps.executeUpdate();
         }
     }
 
     /** M4-003: Konto loeschen — Ordner und Mails folgen per ON DELETE CASCADE. */
-    public int deleteAccount(long id) throws SQLException {
+    public synchronized int deleteAccount(long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("DELETE FROM accounts WHERE id=?")) {
             ps.setLong(1, id);
             return ps.executeUpdate();
@@ -309,7 +312,7 @@ public class MailStore implements AutoCloseable {
                                 String smtpHost, int smtpPort, String smtpSecurity,
                                 String username, String password) { }
 
-    public long accountIdByName(String name) throws SQLException {
+    public synchronized long accountIdByName(String name) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM accounts WHERE name=?")) {
             ps.setString(1, name);
             try (ResultSet rs = ps.executeQuery()) {
@@ -319,7 +322,7 @@ public class MailStore implements AutoCloseable {
         throw new SQLException("Account not found: " + name);
     }
 
-    public long getOrCreateFolder(long accountId, String name) throws SQLException {
+    public synchronized long getOrCreateFolder(long accountId, String name) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO folders (account_id, name) VALUES (?,?) ON CONFLICT(account_id,name) DO NOTHING")) {
             ps.setLong(1, accountId);
@@ -338,7 +341,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** All folders of one account as name -> folderId (INSERT order). */
-    public java.util.Map<String, Long> foldersOf(long accountId) throws SQLException {
+    public synchronized java.util.Map<String, Long> foldersOf(long accountId) throws SQLException {
         java.util.Map<String, Long> out = new java.util.LinkedHashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT id, name FROM folders WHERE account_id=? ORDER BY id")) {
@@ -350,6 +353,29 @@ public class MailStore implements AutoCloseable {
         return out;
     }
 
+    /** R-015 (D1): letzte verarbeitete IMAP-UID eines Ordners (0 = noch kein Sync). */
+    public synchronized long getLastUid(long folderId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT last_uid FROM folders WHERE id=?")) {
+            ps.setLong(1, folderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getLong(1);
+            }
+        }
+        return 0;
+    }
+
+    /** R-015 (D1): UID-Fortschritt persistieren (nur vorwaerts). */
+    public synchronized void setLastUid(long folderId, long uid) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE folders SET last_uid=? WHERE id=? AND last_uid<?")) {
+            ps.setLong(1, uid);
+            ps.setLong(2, folderId);
+            ps.setLong(3, uid);
+            ps.executeUpdate();
+        }
+    }
+
     // ---------- message upsert (sync target) ----------
 
     /**
@@ -359,7 +385,7 @@ public class MailStore implements AutoCloseable {
      *
      * @return number of rows inserted or updated
      */
-    public int upsertMessages(long folderId, List<SyncItem> items) throws SQLException {
+    public synchronized int upsertMessages(long folderId, List<SyncItem> items) throws SQLException {
         boolean auto = conn.getAutoCommit();
         conn.setAutoCommit(false);
         int affected = 0;
@@ -530,7 +556,7 @@ public class MailStore implements AutoCloseable {
 
     // ---------- queries ----------
 
-    public long countMessages(long folderId) throws SQLException {
+    public synchronized long countMessages(long folderId) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT COUNT(*) FROM messages WHERE folder_id=? AND deleted=0")) {
             ps.setLong(1, folderId);
@@ -540,7 +566,7 @@ public class MailStore implements AutoCloseable {
         }
     }
 
-    public long countAll() throws SQLException {
+    public synchronized long countAll() throws SQLException {
         try (Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM messages")) {
             return rs.next() ? rs.getLong(1) : 0;
@@ -550,10 +576,8 @@ public class MailStore implements AutoCloseable {
     /**
      * Page through a folder, newest first.
      */
-    public List<StoredMessage> listMessages(long folderId, int limit, int offset) throws SQLException {
-        String sql = """
-                SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs,
-                       subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id
+    public synchronized List<StoredMessage> listMessages(long folderId, int limit, int offset) throws SQLException {
+        String sql = "SELECT " + MESSAGE_COLS + " " + """
                 FROM messages
                 WHERE folder_id=? AND deleted=0
                 ORDER BY sent_date DESC, id DESC
@@ -571,11 +595,9 @@ public class MailStore implements AutoCloseable {
         return out;
     }
 
-    public StoredMessage getMessage(long id) throws SQLException {
+    public synchronized StoredMessage getMessage(long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs,"
-                        + " subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id"
-                        + " FROM messages WHERE id=?")) {
+                "SELECT " + MESSAGE_COLS + " FROM messages WHERE id=?")) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;
@@ -584,7 +606,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** SPF/DKIM/DMARC einer Mail (Index 0/1/2); fehlende Werte sind null. */
-    public String[] authResults(long id) throws SQLException {
+    public synchronized String[] authResults(long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT auth_spf, auth_dkim, auth_dmarc FROM messages WHERE id=?")) {
             ps.setLong(1, id);
@@ -598,10 +620,8 @@ public class MailStore implements AutoCloseable {
     }
 
     /** Soft-geloeschte Mails eines Ordners (Papierkorb-Ansicht, M4-008). */
-    public List<StoredMessage> listDeleted(long folderId, int limit, int offset) throws SQLException {
-        String sql = """
-                SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs,
-                       subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id
+    public synchronized List<StoredMessage> listDeleted(long folderId, int limit, int offset) throws SQLException {
+        String sql = "SELECT " + MESSAGE_COLS + " " + """
                 FROM messages
                 WHERE folder_id=? AND deleted=1
                 ORDER BY sent_date DESC, id DESC
@@ -620,7 +640,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** Anzahl der Mails im Papierkorb eines Ordners. */
-    public int countDeleted(long folderId) throws SQLException {
+    public synchronized int countDeleted(long folderId) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT COUNT(*) FROM messages WHERE folder_id=? AND deleted=1")) {
             ps.setLong(1, folderId);
@@ -630,8 +650,68 @@ public class MailStore implements AutoCloseable {
         }
     }
 
+    // ---------- Papierkorb ueber alle Ordner eines Kontos (R-003, Review A3) ----------
+    // setDeleted verschiebt folder_id NICHT — die Papierkorb-Ansicht muss daher
+    // deleted=1 ueber alle Ordner des Kontos sammeln, nicht im Papierkorb-Ordner suchen.
+
+    /** Soft-geloeschte Mails ALLER Ordner eines Kontos (Papierkorb-Ansicht). */
+    public synchronized List<StoredMessage> listDeletedInAccount(long accountId, int limit, int offset) throws SQLException {
+        String sql = "SELECT " + MESSAGE_COLS_M + " " + """
+                FROM messages m JOIN folders f ON m.folder_id = f.id
+                WHERE f.account_id=? AND m.deleted=1
+                ORDER BY m.sent_date DESC, m.id DESC
+                LIMIT ? OFFSET ?
+                """;
+        List<StoredMessage> out = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, accountId);
+            ps.setInt(2, limit);
+            ps.setInt(3, offset);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(mapRow(rs));
+            }
+        }
+        return out;
+    }
+
+    /** Anzahl soft-geloeschter Mails ueber alle Ordner eines Kontos. */
+    public synchronized int countDeletedInAccount(long accountId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM messages m JOIN folders f ON m.folder_id=f.id"
+                        + " WHERE f.account_id=? AND m.deleted=1")) {
+            ps.setLong(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
+    }
+
+    /** Papierkorb eines Kontos endgueltig leeren (alle Ordner). */
+    public synchronized int purgeDeletedInAccount(long accountId) throws SQLException {
+        List<String> files = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT a.path FROM attachments a JOIN messages m ON a.message_pk=m.id"
+                        + " JOIN folders f ON m.folder_id=f.id WHERE f.account_id=? AND m.deleted=1")) {
+            ps.setLong(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    if (rs.getString(1) != null) files.add(rs.getString(1));
+                }
+            }
+        }
+        int removed;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "DELETE FROM messages WHERE deleted=1 AND folder_id IN"
+                        + " (SELECT id FROM folders WHERE account_id=?)")) {
+            ps.setLong(1, accountId);
+            removed = ps.executeUpdate();
+        }
+        deleteFiles(files);
+        return removed;
+    }
+
     /** Mail aus dem Papierkorb zurueckholen. */
-    public void restore(long id) throws SQLException {
+    public synchronized void restore(long id) throws SQLException {
         setDeleted(id, false);
     }
 
@@ -639,7 +719,7 @@ public class MailStore implements AutoCloseable {
      * Eine Mail endgueltig loeschen: Datensatz, Anhang-Metadaten und die
      * Anhang-Dateien auf der Platte.
      */
-    public int purge(long id) throws SQLException {
+    public synchronized int purge(long id) throws SQLException {
         List<String> files = attachmentPaths(id);
         int removed;
         try (PreparedStatement ps = conn.prepareStatement("DELETE FROM messages WHERE id=?")) {
@@ -651,7 +731,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** Papierkorb eines Ordners endgueltig leeren. */
-    public int purgeDeleted(long folderId) throws SQLException {
+    public synchronized int purgeDeleted(long folderId) throws SQLException {
         List<String> files = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT a.path FROM attachments a JOIN messages m ON a.message_pk = m.id"
@@ -674,7 +754,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** M4-006: Anhaenge einer Mail fuer die UI (Name, MIME, Groesse, relativer Pfad). */
-    public java.util.List<StoredAttachment> listAttachments(long messageId) throws SQLException {
+    public synchronized java.util.List<StoredAttachment> listAttachments(long messageId) throws SQLException {
         java.util.List<StoredAttachment> out = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT id, filename, mime_type, size, path, content_id FROM attachments WHERE message_pk=? ORDER BY id")) {
@@ -690,7 +770,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** M4-006: Bytes eines Anhangs (null, wenn keine Datei auf der Platte liegt). */
-    public byte[] readAttachment(StoredAttachment att) throws SQLException, java.io.IOException {
+    public synchronized byte[] readAttachment(StoredAttachment att) throws SQLException, java.io.IOException {
         if (att == null || att.path() == null || attachmentsDir == null) return null;
         java.nio.file.Path file = attachmentsDir.resolve(att.path());
         if (!Files.exists(file)) return null;
@@ -734,7 +814,7 @@ public class MailStore implements AutoCloseable {
     }
 
     /** Full bodies for one message (text + html). */
-    public String[] getBodies(long id) throws SQLException {
+    public synchronized String[] getBodies(long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT body_text, body_html FROM messages WHERE id=?")) {
             ps.setLong(1, id);
@@ -749,11 +829,9 @@ public class MailStore implements AutoCloseable {
      * Suche im Ordner. Der WHERE-Teil kommt aus {@link SearchQueryBuilder}: Feld-Praefixe
      * (from:, subject:, has:attachment) und Volltext, immer als Platzhalter + Parameter.
      */
-    public List<StoredMessage> search(long folderId, String query, int limit) throws SQLException {
+    public synchronized List<StoredMessage> search(long folderId, String query, int limit) throws SQLException {
         SearchQueryBuilder.SearchQuery q = new SearchQueryBuilder().build(query);
-        String sql = """
-                SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs,
-                       subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id
+        String sql = "SELECT " + MESSAGE_COLS + " " + """
                 FROM messages
                 WHERE folder_id=? AND deleted=0 AND (""" + q.sql() + """
                 )
@@ -778,15 +856,15 @@ public class MailStore implements AutoCloseable {
         return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    public void setUnseen(long id, boolean unseen) throws SQLException {
+    public synchronized void setUnseen(long id, boolean unseen) throws SQLException {
         updateFlag(id, "unseen", unseen);
     }
 
-    public void setFlagged(long id, boolean flagged) throws SQLException {
+    public synchronized void setFlagged(long id, boolean flagged) throws SQLException {
         updateFlag(id, "flagged", flagged);
     }
 
-    public void setDeleted(long id, boolean deleted) throws SQLException {
+    public synchronized void setDeleted(long id, boolean deleted) throws SQLException {
         updateFlag(id, "deleted", deleted);
     }
 
@@ -801,13 +879,11 @@ public class MailStore implements AutoCloseable {
 
     // ---------- threading support ----------
 
-    public List<StoredMessage> listForThreading(long folderId) throws SQLException {
+    public synchronized List<StoredMessage> listForThreading(long folderId) throws SQLException {
         try (Statement s = conn.createStatement()) {
             s.setFetchSize(5000);
         }
-        String sql = "SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name,"
-                + " to_addrs, subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id"
-                + " FROM messages WHERE folder_id=?";
+        String sql = "SELECT " + MESSAGE_COLS + " FROM messages WHERE folder_id=?";
         List<StoredMessage> out = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, folderId);
@@ -818,7 +894,7 @@ public class MailStore implements AutoCloseable {
         return out;
     }
 
-    public void applyThreadIds(Map<Long, Long> dbIdToThreadId) throws SQLException {
+    public synchronized void applyThreadIds(Map<Long, Long> dbIdToThreadId) throws SQLException {
         boolean auto = conn.getAutoCommit();
         conn.setAutoCommit(false);
         try (PreparedStatement ps = conn.prepareStatement("UPDATE messages SET thread_id=? WHERE id=?")) {
@@ -839,10 +915,26 @@ public class MailStore implements AutoCloseable {
         }
     }
 
-    public List<StoredMessage> getThread(long threadId) throws SQLException {
-        String sql = "SELECT id, folder_id, message_id, in_reply_to, refs, from_addr, from_name,"
-                + " to_addrs, subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id"
-                + " FROM messages WHERE thread_id=? ORDER BY sent_date ASC";
+    /**
+     * R-007 (Review A7): Threading fuer einen Ordner berechnen und anwenden.
+     * Vorher wurde {@link #applyThreadIds} nur in Tests aufgerufen — im App-Pfad
+     * blieb thread_id leer und die Konversations-Ansicht gruppierte nicht.
+     *
+     * @return Anzahl der Mails mit Thread-Zuordnung
+     */
+    public synchronized int rethread(long folderId) throws SQLException {
+        List<StoredMessage> rows = listForThreading(folderId);
+        List<MessageThreader.ThreadInput> inputs = new ArrayList<>(rows.size());
+        for (StoredMessage m : rows) {
+            inputs.add(new MessageThreader.ThreadInput(m.id(), m.messageId(), m.inReplyTo(), m.refs()));
+        }
+        Map<Long, Long> threads = new MessageThreader().computeThreads(inputs);
+        applyThreadIds(threads);
+        return threads.size();
+    }
+
+    public synchronized List<StoredMessage> getThread(long threadId) throws SQLException {
+        String sql = "SELECT " + MESSAGE_COLS + " FROM messages WHERE thread_id=? ORDER BY sent_date ASC";
         List<StoredMessage> out = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, threadId);
@@ -852,6 +944,21 @@ public class MailStore implements AutoCloseable {
         }
         return out;
     }
+
+    /** R-014 (C6): Kanonische lokale Standardordner — EINE Definition fuer UI, Demo und Sync. */
+    public static final String FOLDER_INBOX = "Posteingang";
+    public static final String FOLDER_SENT = "Gesendet";
+    public static final String FOLDER_ARCHIVE = "Archiv";
+    public static final String FOLDER_TRASH = "Papierkorb";
+    public static final List<String> DEFAULT_FOLDERS =
+            List.of(FOLDER_INBOX, FOLDER_SENT, FOLDER_ARCHIVE, FOLDER_TRASH);
+
+    /** R-014 (C2): EINE Spaltenliste fuer alle Message-SELECTs (mapRow liest per Name). */
+    private static final String MESSAGE_COLS_M =
+            "m.id, m.folder_id, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.from_name, m.to_addrs, m.subject, m.sent_date, m.preview, m.spam_score, m.unseen, m.flagged, m.deleted, m.thread_id";
+
+    private static final String MESSAGE_COLS =
+            "id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs, subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id";
 
     private StoredMessage mapRow(ResultSet rs) throws SQLException {
         long sentMillis = rs.getLong("sent_date");
@@ -876,7 +983,7 @@ public class MailStore implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         try {
             if (conn != null && !conn.isClosed()) {
                 conn.close();

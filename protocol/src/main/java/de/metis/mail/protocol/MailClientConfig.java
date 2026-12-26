@@ -32,6 +32,20 @@ public record MailClientConfig(String host, int port, String username, String pa
         }
     }
 
+    /**
+     * R-014 (C6): Persistierte Security-Namen ("ssl"/"starttls"/"none", auch
+     * ungueltige/leere Werte) tolerant parsen — Default SSL. Vorher dreifach
+     * kopiert in SyncService/MailSender.
+     */
+    public static Security parseSecurity(String name) {
+        if (name == null || name.isBlank()) return Security.SSL;
+        try {
+            return Security.valueOf(name.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Security.SSL;
+        }
+    }
+
     public static MailClientConfig imap(String host, int port, String user, String pass) {
         return new MailClientConfig(host, port, user, pass, Security.STARTTLS);
     }

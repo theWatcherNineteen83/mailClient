@@ -48,6 +48,31 @@ public final class MailSender {
      */
     public SendResult send(String fromAddr, String to, String subject, String body,
                            java.util.List<OutgoingAttachment> atts) {
+        MailMessage msg = buildOutgoing(fromAddr, to, subject, body, atts);
+
+        MailStore.StoredAccount acc = smtpAccount();
+        if (acc == null) {
+            // Kein SMTP hinterlegt: nur lokal ablegen (Verhalten vor M4-007).
+            return SendResult.localOnly();
+        }
+        try (SmtpMailClient client = new SmtpMailClient(new MailClientConfig(
+                acc.smtpHost(), acc.smtpPort(), acc.username(), acc.password(),
+                securityOf(acc.smtpSecurity())))) {
+            client.connect();
+            client.send(msg);
+            return SendResult.smtp();
+        } catch (Exception e) {
+            String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return SendResult.failure(m);
+        }
+    }
+
+    /**
+     * C5: Eine Bau-Logik fuer SMTP-Versand UND lokale Gesendet-Spiegelung
+     * (vorher zweimal unabhaengig implementiert).
+     */
+    public static MailMessage buildOutgoing(String fromAddr, String to, String subject, String body,
+                                            java.util.List<OutgoingAttachment> atts) {
         MailMessage.Builder b = MailMessage.builder();
         if (fromAddr != null && !fromAddr.isBlank()) {
             b.from("", fromAddr);
@@ -66,23 +91,7 @@ public final class MailSender {
                 b.addAttachment(att.fileName(), att.mimeType(), att.data().length, att.data());
             }
         }
-        MailMessage msg = b.build();
-
-        MailStore.StoredAccount acc = smtpAccount();
-        if (acc == null) {
-            // Kein SMTP hinterlegt: nur lokal ablegen (Verhalten vor M4-007).
-            return SendResult.localOnly();
-        }
-        try (SmtpMailClient client = new SmtpMailClient(new MailClientConfig(
-                acc.smtpHost(), acc.smtpPort(), acc.username(), acc.password(),
-                securityOf(acc.smtpSecurity())))) {
-            client.connect();
-            client.send(msg);
-            return SendResult.smtp();
-        } catch (Exception e) {
-            String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            return SendResult.failure(m);
-        }
+        return b.build();
     }
 
     /** Konto mit vollstaendigen SMTP-Angaben, sonst null. */
@@ -104,11 +113,6 @@ public final class MailSender {
     }
 
     static MailClientConfig.Security securityOf(String name) {
-        if (name == null || name.isBlank()) return MailClientConfig.Security.SSL;
-        try {
-            return MailClientConfig.Security.valueOf(name.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return MailClientConfig.Security.SSL;
-        }
+        return MailClientConfig.parseSecurity(name); // R-014 (C6): eine Implementierung
     }
 }

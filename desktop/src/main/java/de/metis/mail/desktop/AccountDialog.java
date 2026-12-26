@@ -291,7 +291,7 @@ public final class AccountDialog extends JDialog {
                 long id = store.createAccount(name, email, protocol, inHostValue, ip, security,
                         outHostValue, op, smtpSecurity, user, password);
                 // Standard-Ordner wie im Demo-Bestand: Baum zeigt Posteingang/Gesendet/Archiv/Papierkorb
-                for (String folder : new String[]{"Posteingang", "Gesendet", "Archiv", "Papierkorb"}) {
+                for (String folder : MailStore.DEFAULT_FOLDERS) { // R-014 (C6)
                     store.getOrCreateFolder(id, folder);
                 }
             } else {

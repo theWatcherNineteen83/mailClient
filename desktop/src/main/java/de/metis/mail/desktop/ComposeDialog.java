@@ -12,10 +12,8 @@ import java.awt.*;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Schlanker Compose-Dialog: Neue Mail, Antwort, Weiterleitung.
@@ -113,27 +111,57 @@ public final class ComposeDialog extends JDialog {
         d.setVisible(true);
     }
 
+    /**
+     * R-001: Antwort mit Konto-Kontext — ohne accountName/fromAddress wuerde der
+     * Versand still auf lokale Ablage zurueckfallen (Review A1).
+     */
     public static void openReply(Window owner, MailStore store, long sentFolderId,
-                                 StoredMessage original, String originalBody, Runnable onSaved) {
+                                 StoredMessage original, String originalBody,
+                                 String accountName, String fromAddress, Runnable onSaved) {
         ComposeDialog d = create(owner, store, sentFolderId, onSaved, I18n.tr("compose.reply"));
-        d.toField.setText(original.fromAddr() == null ? "" : original.fromAddr());
-        String subj = original.subject() == null ? "" : original.subject();
-        d.subjectField.setText(subj.startsWith("Re:") ? subj : "Re: " + subj);
-        d.bodyArea.setText("\n\n> " + (originalBody == null ? original.preview() : originalBody)
-                .replace("\n", "\n> "));
+        Prefill p = prefillReply(original, originalBody, accountName, fromAddress);
+        d.toField.setText(p.to());
+        d.subjectField.setText(p.subject());
+        d.bodyArea.setText(p.body());
+        d.accountName = p.accountName();
+        d.fromAddress = p.fromAddress();
         d.setVisible(true);
     }
 
+    /** R-001: Weiterleitung mit Konto-Kontext (Review A1). */
     public static void openForward(Window owner, MailStore store, long sentFolderId,
-                                   StoredMessage original, String originalBody, Runnable onSaved) {
+                                   StoredMessage original, String originalBody,
+                                   String accountName, String fromAddress, Runnable onSaved) {
         ComposeDialog d = create(owner, store, sentFolderId, onSaved, I18n.tr("compose.forward"));
+        Prefill p = prefillForward(original, originalBody, accountName, fromAddress);
+        d.toField.setText(p.to());
+        d.subjectField.setText(p.subject());
+        d.bodyArea.setText(p.body());
+        d.accountName = p.accountName();
+        d.fromAddress = p.fromAddress();
+        d.setVisible(true);
+    }
+
+    /** Vorausgefuellte Felder inkl. Konto-Kontext (pur, headless testbar). */
+    public record Prefill(String to, String subject, String body, String accountName, String fromAddress) { }
+
+    static Prefill prefillReply(StoredMessage original, String originalBody,
+                                String accountName, String fromAddress) {
         String subj = original.subject() == null ? "" : original.subject();
-        d.subjectField.setText(subj.startsWith("Fw:") ? subj : "Fw: " + subj);
-        d.bodyArea.setText("\n\n—— " + I18n.tr("compose.forward.headline") + " ——\n"
+        String body = "\n\n> " + (originalBody == null ? original.preview() : originalBody)
+                .replace("\n", "\n> ");
+        return new Prefill(original.fromAddr() == null ? "" : original.fromAddr(),
+                subj.startsWith("Re:") ? subj : "Re: " + subj, body, accountName, fromAddress);
+    }
+
+    static Prefill prefillForward(StoredMessage original, String originalBody,
+                                  String accountName, String fromAddress) {
+        String subj = original.subject() == null ? "" : original.subject();
+        String body = "\n\n—— " + I18n.tr("compose.forward.headline") + " ——\n"
                 + "Von: " + original.fromName() + " <" + original.fromAddr() + ">\n"
                 + "Betreff: " + subj + "\n\n"
-                + (originalBody == null ? original.preview() : originalBody));
-        d.setVisible(true);
+                + (originalBody == null ? original.preview() : originalBody);
+        return new Prefill("", subj.startsWith("Fw:") ? subj : "Fw: " + subj, body, accountName, fromAddress);
     }
 
     private static ComposeDialog create(Window owner, MailStore store, long sentFolderId,
@@ -166,7 +194,7 @@ public final class ComposeDialog extends JDialog {
                 String mime = probeMimeType(f);
                 MailSender.OutgoingAttachment pa = new MailSender.OutgoingAttachment(f.getName(), mime, data);
                 attachments.add(pa);
-                attachmentModel.addElement(f.getName() + "  (" + humanSize(data.length) + ")");
+                attachmentModel.addElement(f.getName() + "  (" + Sizes.human(data.length) + ")");
             } catch (IOException ex) {
                 rejected.append(f.getName()).append(": ").append(ex.getMessage()).append(System.lineSeparator());
             }
@@ -178,10 +206,22 @@ public final class ComposeDialog extends JDialog {
     }
 
     private void removeSelectedAttachment() {
-        int[] idx = attachmentList.getSelectedIndices();
-        for (int i = idx.length - 1; i >= 0; i--) {
-            attachmentModel.remove(i);
-            attachments.remove(i);
+        removeAtIndices(attachmentModel, attachments, attachmentList.getSelectedIndices());
+    }
+
+    /**
+     * R-002: Entfernt die AUSGEWAEHLTEN Indizes (nicht die Schleifenposition).
+     * Absteigend, damit die nachrueckenden Indizes stabil bleiben. Pur, headless testbar.
+     */
+    static void removeAtIndices(DefaultListModel<String> model,
+                                java.util.List<MailSender.OutgoingAttachment> atts, int[] idx) {
+        int[] sorted = idx.clone();
+        java.util.Arrays.sort(sorted);
+        for (int i = sorted.length - 1; i >= 0; i--) {
+            int j = sorted[i];
+            if (j < 0 || j >= model.size() || j >= atts.size()) continue;
+            model.remove(j);
+            atts.remove(j);
         }
     }
 
@@ -192,12 +232,6 @@ public final class ComposeDialog extends JDialog {
         } catch (IOException e) {
             return "application/octet-stream";
         }
-    }
-
-    private static String humanSize(long n) {
-        if (n < 1024) return n + " B";
-        if (n < 1024 * 1024) return String.format("%.1f KB", n / 1024.0);
-        return String.format("%.1f MB", n / (1024.0 * 1024.0));
     }
 
     // ---------- Versand (M4-007: SMTP, sonst lokal) ----------
@@ -223,21 +257,10 @@ public final class ComposeDialog extends JDialog {
                         : new MailSender(store, acct).send(from, to, subject, body, attachments);
 
                 // 2. Immer in den lokalen Gesendet-Ordner spiegeln
-                MailMessage.Builder b = MailMessage.builder();
-                if (from != null && !from.isBlank()) b.from("", from);
-                for (String addr : to.split("[,;]")) {
-                    if (!addr.trim().isEmpty()) b.to("", addr.trim());
-                }
-                b.subject(subject)
-                        .sentDate(Instant.now())
-                        .addHeader("Message-ID", "<" + UUID.randomUUID() + "@mailclient.local>")
-                        .plainTextBody(body)
-                        .setUnseen(false);
-                for (MailSender.OutgoingAttachment att : attachments) {
-                    b.addAttachment(att.fileName(), att.mimeType(), att.data().length, att.data());
-                }
+                // C5: dieselbe Bau-Logik wie der SMTP-Versand (MailSender.buildOutgoing).
+                MailMessage mirror = MailSender.buildOutgoing(from, to, subject, body, attachments);
                 try {
-                    store.upsertMessages(sentFolderId, List.of(new SyncItem(b.build(), 0)));
+                    store.upsertMessages(sentFolderId, List.of(new SyncItem(mirror, 0)));
                 } catch (Exception ignored) {
                     // lokale Spiegelung darf den Versand nicht scheitern lassen
                 }
@@ -260,6 +283,12 @@ public final class ComposeDialog extends JDialog {
                             I18n.tr("compose.smtp.err", res.error()),
                             getTitle(), JOptionPane.ERROR_MESSAGE);
                     return;
+                }
+                // R-001: Ohne SMTP-Versand nicht still schliessen — sichtbar warnen.
+                if (!res.sentViaSmtp()) {
+                    JOptionPane.showMessageDialog(ComposeDialog.this,
+                            I18n.tr("compose.localonly.text"),
+                            I18n.tr("compose.localonly.title"), JOptionPane.WARNING_MESSAGE);
                 }
                 if (onSaved != null) onSaved.run();
                 dispose();

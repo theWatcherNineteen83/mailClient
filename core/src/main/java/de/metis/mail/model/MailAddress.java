@@ -4,6 +4,11 @@ import java.util.logging.Logger;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+/**
+ * Strikter RFC-5322-Adressparser mit Validierung (Anzeige-Name, Local-Part, Domain).
+ * R-014 (C6): fuer reine Wertetraeger ohne Validierung siehe
+ * {@link MailMessage.MailAddress} — die Trennung ist bewusst (Review-Dokument).
+ */
 public final class MailAddress {
     private static final Logger LOG = Logger.getLogger(MailAddress.class.getName());
     private static final Pattern LOCAL_PART_PATTERN = Pattern.compile("^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$");

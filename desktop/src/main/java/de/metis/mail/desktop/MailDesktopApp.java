@@ -42,11 +42,9 @@ public final class MailDesktopApp {
         MailStore store = new MailStore(jdbc, dataDir.resolve("attachments"));
         // M4-003: Konto-Passwoerter verschluesselt ablegen (Keyring-Datei neben der DB, Rechte 0600)
         store.setSecretProtector(new KeyringFileProtector(dataDir.resolve("keyring.key")));
-        try {
-            store.accountIdByName("Georg Privat");
-        } catch (Exception noAccount) {
-            DemoData.seed(store);
-        }
+        // R-012: Demo-Bestand nur einmalig saeen (Marker in ui_settings) —
+        // ein geloeschtes Demo-Konto kommt nicht bei jedem Start zurueck.
+        DemoData.seedOnce(store, settings);
 
         SwingUtilities.invokeLater(() -> {
             MailFrame frame = new MailFrame(store, settings, preset);

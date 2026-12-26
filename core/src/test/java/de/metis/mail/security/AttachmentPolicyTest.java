@@ -25,6 +25,15 @@ class AttachmentPolicyTest {
         }
     }
 
+    /** R-009 (Review B4): Windows-Skripte und CPL-Applets ebenfalls sperren. */
+    @Test
+    void blocksScriptAndControlPanelExtensions() {
+        for (String name : new String[]{"x.bat", "x.cmd", "x.ps1", "x.psm1", "x.cpl",
+                "X.BAT", "setup.Cmd", "profil.PS1"}) {
+            assertTrue(policy.checkAttachment(name, null).isBlocked(), name + " should be blocked");
+        }
+    }
+
     @Test
     void blocksDoubleExtension() {
         AttachmentPolicy.Result r = policy.checkAttachment("invoice.pdf.exe", null);

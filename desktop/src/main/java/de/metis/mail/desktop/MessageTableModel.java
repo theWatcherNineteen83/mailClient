@@ -38,6 +38,14 @@ public final class MessageTableModel extends AbstractTableModel {
         return rows.get(i);
     }
 
+    /** R-006: Modellzeile einer Mail-ID (nach Reload Selektion restaurieren), -1 wenn weg. */
+    public int indexOf(long messageId) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).id() == messageId) return i;
+        }
+        return -1;
+    }
+
     public int rowCount() { return rows.size(); }
 
     @Override
