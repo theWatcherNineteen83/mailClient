@@ -1,0 +1,113 @@
+package de.metis.mail.desktop;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import javax.swing.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * R-017 (Review C8): Der Menue-Aufbau liegt in MenuBarAssembler — dieselben Menues,
+ * Texte und Aktionen wie zuvor in MailFrame, headless testbar.
+ */
+class MenuBarAssemblerTest {
+
+    @BeforeEach
+    void language() {
+        I18n.setLanguage("de");
+    }
+
+    private static MenuBarAssembler.Actions noop() {
+        Runnable r = () -> { };
+        return new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, s -> { }, s -> { }, s -> { }, s -> { }, b -> { });
+    }
+
+    private static List<JMenuItem> items(MenuElement root) {
+        List<JMenuItem> out = new ArrayList<>();
+        for (MenuElement e : root.getSubElements()) {
+            if (e instanceof JMenuItem mi) out.add(mi);
+            out.addAll(items(e));
+        }
+        return out;
+    }
+
+    private static JMenuItem find(JMenuBar mb, String text) {
+        return items(mb).stream()
+                .filter(i -> text.equals(i.getText()))
+                .findFirst().orElseThrow(() -> new AssertionError("Menueeintrag fehlt: " + text));
+    }
+
+    @Test
+    void allFourMenusExist() {
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, noop());
+        assertEquals(4, mb.getMenuCount());
+        assertEquals(I18n.tr("menu.file"), mb.getMenu(0).getText());
+        assertEquals(I18n.tr("menu.edit"), mb.getMenu(1).getText());
+        assertEquals(I18n.tr("menu.view"), mb.getMenu(2).getText());
+        assertEquals(I18n.tr("menu.help"), mb.getMenu(3).getText());
+    }
+
+    @Test
+    void fileNewFiresAction() {
+        AtomicInteger fired = new AtomicInteger();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(
+                fired::incrementAndGet, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, s -> { }, s -> { }, s -> { }, s -> { }, b -> { });
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
+        find(mb, I18n.tr("menu.file.new")).doClick();
+        assertEquals(1, fired.get());
+    }
+
+    @Test
+    void layoutRadioReflectsCurrentPreset() {
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.THUNDERBIRD, "auto", "integrated", false, noop());
+        JMenuItem tb = find(mb, I18n.tr(LayoutPreset.THUNDERBIRD.i18nKey()));
+        JMenuItem def = find(mb, I18n.tr(LayoutPreset.DEFAULT.i18nKey()));
+        assertInstanceOf(JRadioButtonMenuItem.class, tb);
+        assertTrue(((JRadioButtonMenuItem) tb).isSelected());
+        assertFalse(((JRadioButtonMenuItem) def).isSelected());
+    }
+
+    @Test
+    void layoutClickReportsPreset() {
+        AtomicReference<LayoutPreset> got = new AtomicReference<>();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                got::set, s -> { }, s -> { }, s -> { }, s -> { }, b -> { });
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
+        find(mb, I18n.tr(LayoutPreset.FOXMAIL.i18nKey())).doClick();
+        assertEquals(LayoutPreset.FOXMAIL, got.get());
+    }
+
+    @Test
+    void threadsCheckboxReportsNewState() {
+        AtomicReference<Boolean> got = new AtomicReference<>();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, s -> { }, s -> { }, s -> { }, s -> { }, got::set);
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
+        JMenuItem thr = find(mb, I18n.tr("menu.view.threads"));
+        assertInstanceOf(JCheckBoxMenuItem.class, thr);
+        assertFalse(((JCheckBoxMenuItem) thr).isSelected());
+        thr.doClick();
+        assertEquals(Boolean.TRUE, got.get());
+    }
+
+    @Test
+    void languageClickReportsCode() {
+        AtomicReference<String> got = new AtomicReference<>();
+        Runnable r = () -> { };
+        MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
+                p -> { }, got::set, s -> { }, s -> { }, s -> { }, b -> { });
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
+        find(mb, "English").doClick();
+        assertEquals("en", got.get());
+    }
+}

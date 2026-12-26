@@ -1,0 +1,114 @@
+package de.metis.mail.desktop;
+
+import javax.swing.*;
+import java.util.function.Consumer;
+
+/**
+ * R-017 (Review C8): Menue-Aufbau, aus MailFrame extrahiert und headless testbar.
+ * Reine Struktur — dieselben Menues, I18n-Texte und Aktionen wie zuvor in MailFrame.
+ */
+public final class MenuBarAssembler {
+
+    /** Aktionen des Menues (von MailFrame verdrahtet). */
+    public record Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
+                          Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
+                          Runnable reply, Runnable forward, Runnable read, Runnable delete,
+                          Runnable restore, Runnable emptyTrash,
+                          Runnable openBrowser, Runnable loadImages, Runnable about,
+                          Consumer<LayoutPreset> layout, Consumer<String> language,
+                          Consumer<String> theme, Consumer<String> look,
+                          Consumer<String> preview, Consumer<Boolean> threads) { }
+
+    private MenuBarAssembler() { }
+
+    /** Baut die Menueleiste frisch auf (Sprach-/Theme-/Layoutwechsel rufen neu auf). */
+    public static JMenuBar assemble(LayoutPreset current, String lookKey, String previewMode,
+                                    boolean groupedThreads, Actions a) {
+        JMenuBar mb = new JMenuBar();
+
+        JMenu file = mb.add(new JMenu(I18n.tr("menu.file")));
+        file.add(item(I18n.tr("menu.file.new"), a.newMail()));
+        file.add(item(I18n.tr("menu.file.addaccount"), a.addAccount()));
+        file.add(item(I18n.tr("menu.file.editaccount"), a.editAccount()));
+        file.add(item(I18n.tr("menu.file.deleteaccount"), a.deleteAccount()));
+        file.add(item(I18n.tr("menu.file.sync"), a.sync()));
+        file.addSeparator();
+        file.add(item(I18n.tr("menu.file.datadir"), a.dataDir()));
+        file.addSeparator();
+        file.add(item(I18n.tr("menu.file.quit"), a.quit()));
+
+        JMenu edit = mb.add(new JMenu(I18n.tr("menu.edit")));
+        edit.add(item(I18n.tr("menu.edit.reply"), a.reply()));
+        edit.add(item(I18n.tr("menu.edit.forward"), a.forward()));
+        edit.addSeparator();
+        edit.add(item(I18n.tr("menu.edit.read"), a.read()));
+        edit.add(item(I18n.tr("menu.edit.delete"), a.delete()));
+        edit.add(item(I18n.tr("menu.edit.restore"), a.restore()));
+        edit.add(item(I18n.tr("menu.edit.emptytrash"), a.emptyTrash()));
+
+        JMenu view = mb.add(new JMenu(I18n.tr("menu.view")));
+        JMenu layouts = new JMenu(I18n.tr("menu.view.layout"));
+        view.add(layouts);
+        ButtonGroup lg = new ButtonGroup();
+        for (LayoutPreset p : LayoutPreset.values()) {
+            JRadioButtonMenuItem m = new JRadioButtonMenuItem(I18n.tr(p.i18nKey()), p == current);
+            m.addActionListener(e -> a.layout().accept(p));
+            lg.add(m);
+            layouts.add(m);
+        }
+        JMenu langs = new JMenu(I18n.tr("menu.view.language"));
+        view.add(langs);
+        ButtonGroup langGroup = new ButtonGroup();
+        for (String code : new String[]{"de", "en"}) {
+            JRadioButtonMenuItem m = new JRadioButtonMenuItem(
+                    "de".equals(code) ? "Deutsch" : "English", code.equals(I18n.language()));
+            m.addActionListener(e -> a.language().accept(code));
+            langGroup.add(m);
+            langs.add(m);
+        }
+        JMenu themes = new JMenu(I18n.tr("menu.view.theme"));
+        view.add(themes);
+        ButtonGroup themeGroup = new ButtonGroup();
+        for (String key : new String[]{Theme.LIGHT, Theme.DARK, Theme.AUTO}) {
+            JRadioButtonMenuItem m = new JRadioButtonMenuItem(I18n.tr("theme." + key), key.equals(Theme.mode()));
+            m.addActionListener(e -> a.theme().accept(key));
+            themeGroup.add(m);
+            themes.add(m);
+        }
+        JMenu looks = new JMenu(I18n.tr("menu.view.look"));
+        view.add(looks);
+        ButtonGroup lookGroup = new ButtonGroup();
+        for (String key : new String[]{"auto", "gtk", "windows", "nimbus", "metal"}) {
+            if (!LookFeel.isAvailable(key)) continue;
+            JRadioButtonMenuItem m = new JRadioButtonMenuItem(I18n.tr("look." + key), key.equals(lookKey));
+            m.addActionListener(e -> a.look().accept(key));
+            lookGroup.add(m);
+            looks.add(m);
+        }
+        JMenu previews = new JMenu(I18n.tr("menu.view.preview"));
+        view.add(previews);
+        ButtonGroup previewGroup = new ButtonGroup();
+        for (String key : new String[]{"integrated", "browser"}) {
+            JRadioButtonMenuItem m = new JRadioButtonMenuItem(I18n.tr("preview." + key), key.equals(previewMode));
+            m.addActionListener(e -> a.preview().accept(key));
+            previewGroup.add(m);
+            previews.add(m);
+        }
+        view.add(item(I18n.tr("menu.view.openbrowser"), a.openBrowser()));
+        view.add(item(I18n.tr("menu.view.loadimages"), a.loadImages()));
+        view.addSeparator();
+        JCheckBoxMenuItem thr = new JCheckBoxMenuItem(I18n.tr("menu.view.threads"), groupedThreads);
+        thr.addActionListener(e -> a.threads().accept(thr.isSelected()));
+        view.add(thr);
+
+        JMenu help = mb.add(new JMenu(I18n.tr("menu.help")));
+        help.add(item(I18n.tr("menu.help.about"), a.about()));
+        return mb;
+    }
+
+    private static JMenuItem item(String text, Runnable action) {
+        JMenuItem m = new JMenuItem(text);
+        m.addActionListener(e -> action.run());
+        return m;
+    }
+}
