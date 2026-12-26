@@ -109,8 +109,14 @@ class ClamAvScannerTest {
 
     @Test
     void unreachableDaemonIsUnavailableNotInfected() throws IOException {
-        int deadPort = server.getLocalPort();
-        server.close(); // Port frei -> Connection refused
+        // Port OHNE Listener: Probe-Socket ohne Accept-Thread binden und schliessen.
+        // Falle: ServerSocket.close() weckt einen blockierten accept()-Thread nicht
+        // auf allen JDKs zuverlaessig — der Mock koennte weiter "stream: OK" liefern
+        // (CI Temurin 21 vs. lokal JDK 25). Ein nie benutzter Port ist deterministisch.
+        int deadPort;
+        try (ServerSocket probe = new ServerSocket(0)) {
+            deadPort = probe.getLocalPort();
+        }
         ClamAvScanner.Result r = new ClamAvScanner(true, "127.0.0.1", deadPort)
                 .scan("daten".getBytes(StandardCharsets.UTF_8));
         assertTrue(r.isUnavailable());

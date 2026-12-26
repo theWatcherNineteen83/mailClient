@@ -139,8 +139,12 @@ class AttachmentBarScanTest {
 
     @Test
     void unreachableClamdIsUnavailableNotBlocked() throws Exception {
-        int deadPort = server.getLocalPort();
-        server.close();
+        // Port ohne Listener (Probe ohne Accept-Thread) — server.close() weckt einen
+        // blockierten accept()-Thread nicht auf allen JDKs zuverlaessig (CI-Falle).
+        int deadPort;
+        try (ServerSocket probe = new ServerSocket(0)) {
+            deadPort = probe.getLocalPort();
+        }
         AttachmentBar b = new AttachmentBar(store, new JPanel(), s -> { },
                 () -> new ClamAvScanner(true, "127.0.0.1", deadPort));
         AttachmentBar.AttachmentData d = b.readAndCheck(attachment("datei.txt"));

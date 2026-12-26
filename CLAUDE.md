@@ -99,6 +99,11 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     läuft immer und VOR dem Scan; policy-blockierte Anhänge gehen nie zum Daemon.
     Schema ist v5 (FTS5); `MailStore.FOLDER_IMPORT` = „Import“ ist lokal — keine
     Flag-Spiegelung zum Server (`remoteFolderFor` → null).
+17. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
+    lokal JDK 25 vs. CI Temurin 21): Der Mock-Listener kann nach close() weiter
+    Antworten liefern. „Unerreichbarer Server“-Tests deshalb mit einem Port bauen,
+    der NIE einen Listener hatte (Probe-`ServerSocket(0)` ohne Accept-Thread binden,
+    Port merken, schließen) — nicht den laufenden Mock schließen und hoffen.
 
 ## Konventionen
 
