@@ -57,4 +57,33 @@ class AttachmentOverviewTest {
             assertTrue(all.get(0).attachment().onDisk());
         }
     }
+
+    @Test
+    void folderStatsCountTotalAndUnreadExcludingDeleted() throws Exception {
+        try (MailStore store = new MailStore(dir.resolve("stats.db"), dir.resolve("att2"))) {
+            long acc = store.createAccount("a", "imap", "imap.x.de", 993, "smtp.x.de", 465, "u@x.de");
+            long folder = store.getOrCreateFolder(acc, "Posteingang");
+            MailMessage unread = MailMessage.builder()
+                    .from("A", "a@example.com").to("B", "b@example.com").subject("Ungelesen")
+                    .sentDate(Instant.parse("2026-12-28T10:00:00Z")).setUnseen(true)
+                    .plainTextBody("x").build();
+            MailMessage read = MailMessage.builder()
+                    .from("A", "a@example.com").to("B", "b@example.com").subject("Gelesen")
+                    .sentDate(Instant.parse("2026-12-28T11:00:00Z")).setUnseen(false)
+                    .plainTextBody("y").build();
+            store.upsertMessages(folder, List.of(new SyncItem(unread, 0), new SyncItem(read, 0)));
+
+            int[] stats = store.folderStats(acc).get(folder);
+            assertArrayEquals(new int[]{2, 1}, stats);
+
+            List<StoredMessage> rows = store.listMessages(folder, 10, 0);
+            StoredMessage unreadRow = rows.stream().filter(m -> "Ungelesen".equals(m.subject())).findFirst().orElseThrow();
+            store.setDeleted(unreadRow.id(), true);
+            stats = store.folderStats(acc).get(folder);
+            assertArrayEquals(new int[]{1, 0}, stats, "soft-geloeschte Mails zaehlen nicht mit");
+
+            int[] del = store.deletedStats(acc);
+            assertArrayEquals(new int[]{1, 1}, del);
+        }
+    }
 }

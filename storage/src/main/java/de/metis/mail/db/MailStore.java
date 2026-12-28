@@ -669,6 +669,44 @@ public class MailStore implements AutoCloseable {
         }
     }
 
+    /**
+     * M4-023 (28.12.2026): Nachrichten-/Ungelesen-Zaehler je Ordner eines Kontos.
+     * Schluessel = folder_id, Wert = [gesamt, ungelesen]; soft-geloeschte zaehlen nicht.
+     */
+    public synchronized Map<Long, int[]> folderStats(long accountId) throws SQLException {
+        Map<Long, int[]> out = new java.util.HashMap<>();
+        String sql = "SELECT f.id AS fid,"
+                + " SUM(CASE WHEN m.id IS NOT NULL AND m.deleted=0 THEN 1 ELSE 0 END) AS total,"
+                + " SUM(CASE WHEN m.id IS NOT NULL AND m.deleted=0 AND m.unseen=1 THEN 1 ELSE 0 END) AS unread"
+                + " FROM folders f LEFT JOIN messages m ON m.folder_id=f.id"
+                + " WHERE f.account_id=? GROUP BY f.id";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.put(rs.getLong("fid"),
+                            new int[]{rs.getInt("total"), rs.getInt("unread")});
+                }
+            }
+        }
+        return out;
+    }
+
+    /** M4-023: soft-geloeschte Mails eines Kontos: [gesamt, ungelesen]. */
+    public synchronized int[] deletedStats(long accountId) throws SQLException {
+        String sql = "SELECT COUNT(*) AS total,"
+                + " SUM(CASE WHEN m.unseen=1 THEN 1 ELSE 0 END) AS unread"
+                + " FROM messages m JOIN folders f ON f.id = m.folder_id"
+                + " WHERE f.account_id=? AND m.deleted=1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, accountId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return new int[]{rs.getInt("total"), rs.getInt("unread")};
+            }
+        }
+        return new int[]{0, 0};
+    }
+
     public synchronized long countAll() throws SQLException {
         try (Statement s = conn.createStatement();
              ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM messages")) {

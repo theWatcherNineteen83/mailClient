@@ -3,7 +3,7 @@ subprojects {
     apply plugin: 'java'
 
     group = 'de.metis.mail'
-    version = '0.2.5'
+    version = '0.2.6'
 
     java {
         sourceCompatibility = JavaVersion.VERSION_17

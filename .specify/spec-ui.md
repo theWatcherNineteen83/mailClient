@@ -149,6 +149,22 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
   Fortschritt in der Statuszeile, Abschluss-Dialog mit {n} geprüft / sauber / infiziert /
   nicht prüfbar und Liste der Funde. Benötigt aktivierten Virenscan (sonst Hinweis).
 
+## 13. Ordnerzähler, mbox-Export, Hilfe-Doku, Datei-Menü (M4-023…M4-026, 28.12.2026)
+
+- **Ordnerzähler (M4-023):** In der Ordnerliste links steht je Ordner `Name (gesamt/ungelesen)`
+  mit Tooltip; Papierkorb zählt soft-gelöschte Mails des Kontos. Zeigt nur ungelesene
+  (nicht gelöschte) Nachrichten.
+- **mbox-Export (M4-024):** Datei → E-Mail-Konto → mbox exportieren… exportiert den aktuell
+  gewählten Ordner als mbox (Envelope, Header, Text/HTML, Anhänge multipart/base64, mboxrd).
+- **Hilfe (M4-025):** Hilfe → Dokumentation (HTML aus Jar-Ressource, Links extern),
+  Hilfe → ClamAV-Installationsanleitung; Über zeigt Version, Module, Links (GitHub, Releases).
+  Im Repo: docs/CLAMAV.md; README verlinkt Azul Zulu JRE; GitHub-Homepage = Azul-Downloads.
+- **Datei-Menü (M4-026):** 1 Neue Mail · 2 Mails abrufen · 3 E-Mail-Konto ▸ (Anlegen,
+  Bearbeiten, Löschen, mbox importieren…, mbox exportieren…) · 4 Virenscanner ▸
+  (Virenscan aktiv, ClamAV-Einstellungen…, ClamAV installieren…, Alle Nachrichten prüfen) ·
+  5 Datenordner · 6 Beenden.
+
+
 
 ## 11. Programminterne Update-Funktion (M4-018, Entscheidung 28.12.2026)
 

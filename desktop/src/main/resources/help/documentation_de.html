@@ -1,0 +1,28 @@
+<h1>MailClient — Dokumentation</h1>
+<h2>Mails abrufen</h2>
+<p>Im Menü <b>Datei → Mails abrufen</b> werden neue Nachrichten für alle Konten abgerufen. Die Statuszeile zeigt Fortschritt und Ergebnis.</p>
+<h2>Lesen &amp; Vorschau</h2>
+<p>Der Lesekopf über der Mail zeigt standardmäßig nur Absender- und Empfänger-Adresse sowie den Spam-Score. Über <b>Details</b> erscheinen Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC und die Begründung des Spam-Scores.</p>
+<p>HTML-Mails werden in einer eingebetteten WebKit-Engine dargestellt; JavaScript ist deaktiviert, entfernte Bilder werden standardmäßig blockiert (Opt-in pro Absender über <b>Ansicht → Bilder dieses Absenders laden</b>).</p>
+<h2>Suche</h2>
+<p>Die Schnellsuche durchsucht Betreff, Absender und Text. Feld-Präfixe: <b>from:</b>, <b>subject:</b>, <b>has:attachment:</b>.</p>
+<h2>Schriftgröße und Layouts</h2>
+<p>Oben rechts in der Menüleiste stellen <b>−</b> und <b>+</b> die Schriftgröße der gesamten Anwendung (80–160 %) ein, inklusive Mailvorschau. Unter <b>Ansicht → Layout</b> gibt es <b>Default</b> und <b>Kompakt</b>.</p>
+<h2>Anhänge und Virenscanner (ClamAV)</h2>
+<p>Die Spalte 📎 in der Mail-Liste zeigt an, ob eine Nachricht einen Anhang hat. Ist der Virenscan aktiv (<b>Datei → Virenscanner → Virenscan aktiv</b>), prüft MailClient Anhänge beim Öffnen über einen ClamAV-Daemon (clamd).</p>
+<h3>ClamAV installieren (Windows)</h3>
+<p>Das offizielle ClamAV für Windows von <a href="https://www.clamav.net/downloads">clamav.net/downloads</a> installieren – es enthält <b>clamd.exe</b>. <b>ClamWin</b> allein reicht nicht, da es keinen clamd-Dienst mitbringt (nur den On-Demand-Scanner clamscan).</p>
+<ol>
+<li>In <b>clamd.conf</b> (z. B. C:\Program Files\ClamAV\clamd.conf) eintragen:<br><code>TCPSocket 3310</code><br><code>TCPAddr 127.0.0.1</code><br><code>DatabaseDirectory C:\Program Files\ClamAV\database</code></li>
+<li>Signaturen aktualisieren: <code>freshclam.exe</code> ausführen.</li>
+<li>clamd als Dienst einrichten und starten: <code>clamd.exe --install</code>, danach <code>net start "ClamAV Daemon"</code> (Dienstname je nach Installation).</li>
+<li>Im MailClient: <b>Datei → Virenscanner → ClamAV-Einstellungen…</b>, Host <b>127.0.0.1</b>, Port <b>3310</b>; mit <b>Testen</b> wird VERSION + EICAR-Teststream geprüft.</li>
+</ol>
+<h3>ClamAV installieren (Linux)</h3>
+<p><code>sudo apt install clamav-daemon clamav-freshclam</code>, in <code>/etc/clamav/clamd.conf</code> <code>TCPSocket 3310</code> und <code>TCPAddr 127.0.0.1</code> setzen, <code>sudo freshclam</code> und <code>sudo systemctl restart clamav-daemon</code>. Danach im MailClient dieselben Einstellungen wählen und testen.</p>
+<h3>Alle Nachrichten prüfen</h3>
+<p><b>Datei → Virenscanner → Alle Nachrichten prüfen</b> scannt alle Anhänge aller Nachrichten und zeigt am Ende eine Zusammenfassung (sauber / infiziert / nicht prüfbar). Ohne erreichbaren clamd werden Anhänge als „nicht prüfbar“ gezählt.</p>
+<h2>Updates</h2>
+<p><b>Hilfe → Nach Updates suchen…</b> prüft GitHub Releases, lädt eine neue Version herunter, prüft deren SHA-256 und startet MailClient nach Rückfrage neu. Beim Start läuft höchstens einmal pro Tag ein stiller Check.</p>
+<h2>Datenschutz</h2>
+<p>Mails, Einstellungen und der Schlüsselbund liegen lokal im Datenordner (<b>Datei → Datenordner…</b>). Es gibt keine Cloud-Anbindung; nur die Update-Prüfung und der optionale Virenscan sprechen mit dem Netzwerk bzw. dem lokalen clamd.</p>

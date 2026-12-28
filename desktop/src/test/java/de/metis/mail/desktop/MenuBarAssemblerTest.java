@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.*;
+import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +65,58 @@ class MenuBarAssemblerTest {
         JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
         find(mb, I18n.tr("menu.file.new")).doClick();
         assertEquals(1, fired.get());
+    }
+
+    private static List<String> itemTexts(JMenu menu) {
+        List<String> out = new ArrayList<>();
+        for (Component c : menu.getMenuComponents()) {
+            if (c instanceof JMenuItem mi) out.add(mi.getText());
+        }
+        return out;
+    }
+
+    private static JMenu submenu(JMenu parent, String text) {
+        for (Component c : parent.getMenuComponents()) {
+            if (c instanceof JMenu m && text.equals(m.getText())) return m;
+        }
+        return null;
+    }
+
+    @Test
+    void fileMenuHasRequestedOrderAndSubmenus() {
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, noop());
+        JMenu file = mb.getMenu(0);
+        assertEquals(List.of(
+                I18n.tr("menu.file.new"),
+                I18n.tr("menu.file.sync"),
+                I18n.tr("menu.file.account"),
+                I18n.tr("menu.file.virus"),
+                I18n.tr("menu.file.datadir"),
+                I18n.tr("menu.file.quit")), itemTexts(file));
+        assertEquals("Mails abrufen", I18n.tr("menu.file.sync"));
+
+        JMenu account = submenu(file, I18n.tr("menu.file.account"));
+        assertNotNull(account, "E-Mail-Konto-Untermenue fehlt");
+        assertEquals(List.of(
+                I18n.tr("menu.file.addaccount"), I18n.tr("menu.file.editaccount"),
+                I18n.tr("menu.file.deleteaccount"), I18n.tr("menu.file.importmbox"),
+                I18n.tr("menu.file.exportmbox")), itemTexts(account));
+
+        JMenu virus = submenu(file, I18n.tr("menu.file.virus"));
+        assertNotNull(virus, "Virenscanner-Untermenue fehlt");
+        assertEquals(List.of(
+                I18n.tr("menu.file.clamav"), I18n.tr("menu.file.clamav.server"),
+                I18n.tr("menu.file.clamav.install"), I18n.tr("menu.file.scanall")), itemTexts(virus));
+    }
+
+    @Test
+    void helpMenuContainsDocumentationAndClamavGuide() {
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, noop());
+        JMenu help = mb.getMenu(3);
+        List<String> texts = itemTexts(help);
+        assertEquals(List.of(
+                I18n.tr("menu.help.docs"), I18n.tr("menu.help.clamav"),
+                I18n.tr("menu.help.update"), I18n.tr("menu.help.about")), texts);
     }
 
     @Test

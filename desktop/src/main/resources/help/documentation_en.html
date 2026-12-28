@@ -1,0 +1,28 @@
+<h1>MailClient — Documentation</h1>
+<h2>Fetching mail</h2>
+<p><b>File → Fetch mail</b> fetches new messages for all accounts. The status bar shows progress and results.</p>
+<h2>Reading &amp; preview</h2>
+<p>The header above the mail shows only sender and recipient address plus the spam score by default. Via <b>Details</b> you get From/To/Cc, subject, date, Message-ID, SPF/DKIM/DMARC and the spam score reasons.</p>
+<p>HTML mails are rendered with an embedded WebKit engine; JavaScript is disabled and remote images are blocked by default (opt-in per sender via <b>View → Load images from this sender</b>).</p>
+<h2>Search</h2>
+<p>Quick search covers subject, sender and text. Field prefixes: <b>from:</b>, <b>subject:</b>, <b>has:attachment:</b>.</p>
+<h2>Font size and layouts</h2>
+<p>Top right in the menu bar, <b>−</b> and <b>+</b> change the font size of the whole application (80–160 %), including the mail preview. <b>View → Layout</b> offers <b>Default</b> and <b>Compact</b>.</p>
+<h2>Attachments and virus scanner (ClamAV)</h2>
+<p>The 📎 column in the mail list shows whether a message has an attachment. When virus scanning is enabled (<b>File → Virus scanner → Virus scan active</b>), MailClient scans attachments on open via a ClamAV daemon (clamd).</p>
+<h3>Install ClamAV (Windows)</h3>
+<p>Install the official ClamAV for Windows from <a href="https://www.clamav.net/downloads">clamav.net/downloads</a> – it includes <b>clamd.exe</b>. <b>ClamWin</b> alone is not sufficient: it ships no clamd service (only the on-demand scanner clamscan).</p>
+<ol>
+<li>In <b>clamd.conf</b> (e.g. C:\Program Files\ClamAV\clamd.conf):<br><code>TCPSocket 3310</code><br><code>TCPAddr 127.0.0.1</code><br><code>DatabaseDirectory C:\Program Files\ClamAV\database</code></li>
+<li>Update signatures: run <code>freshclam.exe</code>.</li>
+<li>Install/start clamd as a service: <code>clamd.exe --install</code>, then <code>net start "ClamAV Daemon"</code> (service name depends on installation).</li>
+<li>In MailClient: <b>File → Virus scanner → ClamAV settings…</b>, host <b>127.0.0.1</b>, port <b>3310</b>; <b>Test</b> verifies VERSION + EICAR test stream.</li>
+</ol>
+<h3>Install ClamAV (Linux)</h3>
+<p><code>sudo apt install clamav-daemon clamav-freshclam</code>, set <code>TCPSocket 3310</code> and <code>TCPAddr 127.0.0.1</code> in <code>/etc/clamav/clamd.conf</code>, run <code>sudo freshclam</code> and <code>sudo systemctl restart clamav-daemon</code>. Then use the same settings and test in MailClient.</p>
+<h3>Scan all messages</h3>
+<p><b>File → Virus scanner → Scan all messages</b> scans every attachment of all messages and shows a summary (clean / infected / unavailable). Without a reachable clamd, attachments count as "unavailable".</p>
+<h2>Updates</h2>
+<p><b>Help → Check for updates…</b> checks GitHub Releases, downloads a new version, verifies its SHA-256 and restarts MailClient after confirmation. At startup a silent check runs at most once per day.</p>
+<h2>Privacy</h2>
+<p>Mails, settings and the keyring stay local in the data folder (<b>File → Data folder…</b>). There is no cloud integration; only the update check and the optional virus scan use the network or local clamd.</p>

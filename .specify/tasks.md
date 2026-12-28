@@ -79,6 +79,11 @@
 | M4-021 | „Alle Nachrichten auf Viren scannen“ | ✅ FERTIG 28.12.2026: MailStore.listAllAttachments() (AttachmentRef mit messageId/subject), Menü Datei → „Alle Nachrichten auf Viren scannen“; SwingWorker scannt alle Anhänge über ClamAvScanner (Fortschritt in Statuszeile), Abschluss-Dialog: {n} geprüft / sauber / infiziert / nicht prüfbar + Fundliste; Hinweis wenn Virenscan deaktiviert. Test: AttachmentOverviewTest (1). |
 | M4-022 | Layouts aufräumen: nur Default + Kompakt (ehem. Foxmail), umbenannt | ✅ FERTIG 28.12.2026: LayoutPreset = DEFAULT, COMPACT; fromString migriert FOXMAIL→COMPACT und entfernte Presets (THUNDERBIRD/OUTLOOK/GMAIL) →DEFAULT; LayoutAssembler nur noch 2 Fälle; I18n menu.view.layout.compact (Kompakt/Compact), compact.hint; Thunderbird/Outlook/Gmail-Keys entfernt; Tests: LayoutAssemblerTest (Legacy-Mapping, beide Layouts 2 Splits, Reader enthalten), MenuBarAssemblerTest angepasst. |
 
+| M4-023 | Ordnerliste links: Anzahl Nachrichten gesamt + ungelesen je Ordner | ✅ FERTIG 28.12.2026: MailStore.folderStats(accountId) (folder_id → [gesamt, ungelesen], ohne soft-geloeschte) + deletedStats(accountId) fuer den Papierkorb; JList-Renderer zeigt `Name  (gesamt/ungelesen)` mit Tooltip „x Nachrichten, y ungelesen“; refreshFolderStats() in reloadMessages; Test AttachmentOverviewTest.folderStatsCountTotalAndUnreadExcludingDeleted. |
+| M4-024 | mbox-Export (Datei → E-Mail-Konto → mbox exportieren…) | ✅ FERTIG 28.12.2026: `MboxExporter` exportiert den aktuellen Ordner als mbox (Envelope `From - <Datum>`, Header, Text/HTML-Body, Anhänge als multipart/base64, RFC-2047-Betreff, mboxrd-Escaping) in Seiten zu 500; UI: JFileChooser + SwingWorker; Tests MboxExportTest (2 inkl. Roundtrip mit MboxSplitter). |
+| M4-025 | Hilfe: Dokumentation + ClamAV-Installationsanleitung, „Über“ aktualisiert | ✅ FERTIG 28.12.2026: `HelpDialogs` (HTML in JEditorPane, Links öffnen Systembrowser); Ressourcen `help/documentation_{de,en}.html`; Hilfe → Dokumentation, Hilfe → ClamAV-Installationsanleitung, Über mit Version/Modulen/Links; `docs/CLAMAV.md` im Repo; README: Azul-Zulu-JRE-Link, GitHub-Repo-Homepage auf Azul-Downloads gesetzt. |
+| M4-026 | Datei-Menü neu sortiert (Neue Mail, Mails abrufen, E-Mail-Konto▸, Virenscanner▸, Datenordner, Beenden) | ✅ FERTIG 28.12.2026: Untermenüs E-Mail-Konto (Anlegen/Bearbeiten/Löschen/mbox importieren/exportieren) und Virenscanner (Virenscan aktiv [Checkbox], ClamAV-Einstellungen…, ClamAV installieren…, Alle Nachrichten prüfen); „Mails synchronisieren“ → „Mails abrufen“; Help-Menü um Dokumentation + ClamAV-Anleitung erweitert; MenuBarAssembler.Actions um exportMbox/clamavInstallHelp/documentation erweitert (Kompat-Konstruktoren); Tests: MenuBarAssemblerTest (Reihenfolge, Untermenüs, Hilfe-Einträge). |
+
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
 Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
@@ -122,6 +127,8 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 **Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
+
+**Abnahme M4-023…M4-026 (28.12.2026):** BUILD SUCCESSFUL, **404 Tests, 0 Fehler** (core 188, protocol 31, storage 91, desktop 94); xvfb-Screenshot mit Ordnerzählern/neuer Menüleiste geprüft.
 
 **Abnahme M4-019…M4-022 (28.12.2026):** BUILD SUCCESSFUL, **399 Tests, 0 Fehler** (core 188, protocol 31, storage 88, desktop 92); nur noch Default/Kompakt; xvfb-Screenshot geprüft (Menüleiste mit −/100 %/+).
 

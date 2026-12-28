@@ -35,6 +35,9 @@ public final class MailFrame extends JFrame {
     private long accountId;
     private final Map<String, Long> folders = new LinkedHashMap<>(); // Anzeige-Name -> Ordner-ID
     private final Map<String, String> folderKeyByDisplay = new HashMap<>(); // Anzeige -> i18n-Schlüssel
+    /** M4-023: Ordner-Anzeige -> [gesamt, ungelesen] fuer die Ordnerliste. */
+    private final Map<String, int[]> folderStats = new HashMap<>();
+    private long folderStatsAccount = -1;
     private String currentFolderDisplay;
 
     // Komponenten (werden je Layout neu angeordnet, nie neu erfunden)
@@ -214,17 +217,21 @@ public final class MailFrame extends JFrame {
                         this::syncAllAccounts, this::showDataDirDialog, this::dispose,
                         this::replyToSelected, this::forwardSelected, this::markSelectedRead,
                         this::deleteSelected, this::restoreSelected, this::emptyTrash,
-                        readerView::openSelectedInBrowser, readerView::allowImagesForSender, this::showAbout,
+                        readerView::openSelectedInBrowser, readerView::allowImagesForSender,
+                        () -> HelpDialogs.showAbout(this),
                         this::switchLayout, this::switchLanguage, this::switchTheme,
                         this::switchLookFeel, this::switchPreviewMode, this::setGroupedThreads,
                         this::importMbox, this::openClamavDialog, this::setClamavEnabled,
                         this::checkForUpdates, this::scanAllMessagesForViruses,
-                        this::changeFontScale)));
+                        this::changeFontScale,
+                        this::exportMbox,
+                        () -> HelpDialogs.showClamAvHelp(this),
+                        () -> HelpDialogs.showDocumentation(this))));
     }
 
     private void showAbout() {
-        JOptionPane.showMessageDialog(this, I18n.tr("about.text"), I18n.tr("about.title"),
-                JOptionPane.INFORMATION_MESSAGE);
+        // M4-025: Ueber-Dialog mit Version + Links (HTML).
+        HelpDialogs.showAbout(this);
     }
 
     /** R-007: Thread-Gruppierung umschalten; beim Einschalten Threads des Ordners berechnen. */
@@ -271,6 +278,23 @@ public final class MailFrame extends JFrame {
         folderList.setForeground(Theme.text());
         folderList.setSelectionBackground(Theme.header());
         folderList.setSelectionForeground(Theme.text());
+        // M4-023: Zaehler (gesamt/ungelesen) in der Ordnerliste; Tooltip erklaert die Zahlen.
+        folderList.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> l, Object value,
+                    int idx, boolean sel, boolean foc) {
+                super.getListCellRendererComponent(l, value, idx, sel, foc);
+                String name = String.valueOf(value);
+                int[] c = folderStats.get(name);
+                if (c != null) {
+                    setText(name + "  (" + c[0] + "/" + c[1] + ")");
+                    setToolTipText(I18n.tr("folder.count.tip", c[0], c[1]));
+                } else {
+                    setText(name);
+                    setToolTipText(null);
+                }
+                return this;
+            }
+        });
         accountHeader.setForeground(Theme.accent());
         statusLeft.setForeground(Theme.textSoft());
         statusRight.setForeground(Theme.textSoft());
@@ -472,6 +496,8 @@ public final class MailFrame extends JFrame {
                         .thenComparing(StoredMessage::sentDate));
             }
             tableModel.setRows(rows, I18n.language());
+            folderStatsAccount = accountId;
+            refreshFolderStats();
             updateStatus();
         } catch (SQLException e) {
             statusLeft.setText("Fehler: " + e.getMessage());
@@ -1165,6 +1191,67 @@ public final class MailFrame extends JFrame {
 
 
 
+
+
+    // ---------- M4-023: Zaehler an der Ordnerliste ----------
+
+    /** Aktualisiert Gesamt-/Ungelesen-Zaehler je Ordner (Spalte links im Baum). */
+    private void refreshFolderStats() {
+        folderStats.clear();
+        if (folderStatsAccount <= 0) {
+            folderList.repaint();
+            return;
+        }
+        try {
+            Map<Long, int[]> byId = store.folderStats(accountId);
+            int[] deleted = store.deletedStats(accountId);
+            for (Map.Entry<String, Long> e : folders.entrySet()) {
+                String key = folderKeyByDisplay.get(e.getKey());
+                if ("folder.trash".equals(key)) {
+                    folderStats.put(e.getKey(), deleted);
+                } else {
+                    int[] c = byId.get(e.getValue());
+                    folderStats.put(e.getKey(), c == null ? new int[]{0, 0} : c);
+                }
+            }
+        } catch (SQLException ignored) {
+            // Zaehler sind Komfort: Fehler nicht in die UI durchreichen
+        }
+        folderList.repaint();
+    }
+
+    // ---------- M4-024: mbox-Export ----------
+
+    /** Aktuellen Ordner als mbox-Datei exportieren (SwingWorker). */
+    private void exportMbox() {
+        if (accountId < 0 || currentFolderDisplay == null) {
+            statusLeft.setText(I18n.tr("export.none"));
+            return;
+        }
+        Long fid = folders.get(currentFolderDisplay);
+        if (fid == null) return;
+        JFileChooser fc = new JFileChooser();
+        fc.setDialogTitle(I18n.tr("export.choose"));
+        fc.setSelectedFile(new java.io.File("mailclient-export.mbox"));
+        fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("mbox", "mbox", "mbx"));
+        if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        final java.nio.file.Path out = fc.getSelectedFile().toPath();
+        final long folderId = fid;
+        statusLeft.setText(I18n.tr("export.running"));
+        new SwingWorker<Integer, Void>() {
+            @Override protected Integer doInBackground() throws Exception {
+                return new de.metis.mail.sync.MboxExporter().exportFolder(store, folderId, out);
+            }
+            @Override protected void done() {
+                try {
+                    statusLeft.setText(I18n.tr("export.done", get(), out.getFileName().toString()));
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    statusLeft.setText(I18n.tr("export.fail", String.valueOf(cause.getMessage())));
+                }
+            }
+        }.execute();
+    }
 
     // ---------- M4-019: globale Schriftgroesse ----------
 

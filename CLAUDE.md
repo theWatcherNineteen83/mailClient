@@ -31,16 +31,17 @@ Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Eviden
 README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 (F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827).
 **M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (Commit 8b69dfc).
-**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 399 Tests).
-**M4-015…M4-022: Lesekopf-Spam-Score kompakt, JAR-Version aus dem Tag** (`MailClient-0.2.5.jar`),
+**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 404 Tests).
+**M4-015…M4-026: Lesekopf-Spam-Score kompakt, JAR-Version aus dem Tag** (`MailClient-0.2.6.jar`),
 **ClamAV-Selbsttest**, **Update-Funktion**, **Schriftgrößen-Steuerung** (UiFontScale,
-ui.fontScale), **Anhang-Spalte**, **Komplett-Virenscan**, nur noch **Default/Kompakt**.
+ui.fontScale), **Anhang-Spalte**, **Komplett-Virenscan**, **Default/Kompakt**, **Ordnerzähler**,
+**mbox-Export**, **Hilfe-Doku/Über** (HelpDialogs + help/documentation_*.html), **Datei-Menü neu**.
 Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
 Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
-verdrahtet. M4-012…M4-022 sind seit 28.12.2026 fertig (399 Tests grün). Verbleibende Fakten
+verdrahtet. M4-012…M4-026 sind seit 28.12.2026 fertig (404 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -175,6 +176,15 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     Komplett-Virenscan; der Komplettscan braucht `clamav.enabled` und meldet
     sauber/infiziert/nicht prüfbar (Fail-open bei totem clamd bleibt).
 
+29. **Menü-Umbau + Hilfe-Doku (M4-025/026):** `MenuBarAssembler.Actions` hat jetzt 31 Komponenten
+    (zuletzt exportMbox, clamavInstallHelp, documentation); die beiden Kompat-Konstruktoren
+    (22/25 Args) setzen die neuen auf No-op — Tests nutzen sie weiter. Datei-Menü: Mails
+    abrufen, E-Mail-Konto▸, Virenscanner▸ (Checkbox „Virenscan aktiv“, Einstellungen,
+    Installieren…, Alle Nachrichten prüfen), Datenordner, Beenden. Hilfe-Doku liegt als
+    HTML-Ressource `desktop/src/main/resources/help/documentation_{de,en}.html` im Jar;
+    `HelpDialogs` rendert sie in JEditorPane (Links → Systembrowser). Ordnerzähler:
+    `MailStore.folderStats(accountId)`/deletedStats + Renderer in MailFrame; mbox-Export:
+    `MboxExporter.exportFolder` (mboxrd-Escaping, multipart, 500er-Seiten).
 ## Konventionen
 
 - Commit-Stil: `feat(M4-xxx): …`, `fix(M4-xxx): …`, `docs: …` — deutsche Beschreibung,

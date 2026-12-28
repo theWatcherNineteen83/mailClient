@@ -23,7 +23,8 @@ public final class MenuBarAssembler {
                           Consumer<String> theme, Consumer<String> look,
                           Consumer<String> preview, Consumer<Boolean> threads,
                           Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled,
-                          Runnable updateCheck, Runnable scanAllVirus, IntConsumer fontSize) {
+                          Runnable updateCheck, Runnable scanAllVirus, IntConsumer fontSize,
+                          Runnable exportMbox, Runnable clamavInstallHelp, Runnable documentation) {
         /** Kompatibilitaet: Aufrufer ohne mbox-Import/ClamAV (bestehende Tests). */
         public Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
                        Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
@@ -36,7 +37,8 @@ public final class MenuBarAssembler {
             this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
                     reply, forward, read, delete, restore, emptyTrash,
                     openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
-                    () -> { }, () -> { }, b -> { }, () -> { }, () -> { }, d -> { });
+                    () -> { }, () -> { }, b -> { }, () -> { }, () -> { }, d -> { },
+                    () -> { }, () -> { }, () -> { });
         }
 
         /** Kompatibilitaet: Aufrufer ohne Update-Pruefung. */
@@ -52,7 +54,8 @@ public final class MenuBarAssembler {
             this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
                     reply, forward, read, delete, restore, emptyTrash,
                     openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
-                    importMbox, clamavServer, clamavEnabled, () -> { }, () -> { }, d -> { });
+                    importMbox, clamavServer, clamavEnabled, () -> { }, () -> { }, d -> { },
+                    () -> { }, () -> { }, () -> { });
         }
     }
 
@@ -70,21 +73,31 @@ public final class MenuBarAssembler {
         JMenuBar mb = new JMenuBar();
 
         JMenu file = mb.add(new JMenu(I18n.tr("menu.file")));
+        // M4-026: Datei-Menue neu sortiert (Georg 28.12.2026).
         file.add(item(I18n.tr("menu.file.new"), a.newMail()));
-        file.add(item(I18n.tr("menu.file.addaccount"), a.addAccount()));
-        file.add(item(I18n.tr("menu.file.editaccount"), a.editAccount()));
-        file.add(item(I18n.tr("menu.file.deleteaccount"), a.deleteAccount()));
         file.add(item(I18n.tr("menu.file.sync"), a.sync()));
-        file.add(item(I18n.tr("menu.file.importmbox"), a.importMbox()));
         file.addSeparator();
-        file.add(item(I18n.tr("menu.file.datadir"), a.dataDir()));
-        // F-ClamAV: Virenscan fuer Anhaenge (optional, clamd per TCP).
+
+        JMenu account = new JMenu(I18n.tr("menu.file.account"));
+        account.add(item(I18n.tr("menu.file.addaccount"), a.addAccount()));
+        account.add(item(I18n.tr("menu.file.editaccount"), a.editAccount()));
+        account.add(item(I18n.tr("menu.file.deleteaccount"), a.deleteAccount()));
+        account.addSeparator();
+        account.add(item(I18n.tr("menu.file.importmbox"), a.importMbox()));
+        account.add(item(I18n.tr("menu.file.exportmbox"), a.exportMbox()));
+        file.add(account);
+
+        JMenu virus = new JMenu(I18n.tr("menu.file.virus"));
         JCheckBoxMenuItem clam = new JCheckBoxMenuItem(I18n.tr("menu.file.clamav"), clamavOn);
         clam.addActionListener(e -> a.clamavEnabled().accept(clam.isSelected()));
-        file.add(clam);
-        file.add(item(I18n.tr("menu.file.clamav.server"), a.clamavServer()));
-        // M4-021: alle Nachrichten (Anhaenge) auf Viren scannen.
-        file.add(item(I18n.tr("menu.file.scanall"), a.scanAllVirus()));
+        virus.add(clam);
+        virus.add(item(I18n.tr("menu.file.clamav.server"), a.clamavServer()));
+        virus.add(item(I18n.tr("menu.file.clamav.install"), a.clamavInstallHelp()));
+        virus.add(item(I18n.tr("menu.file.scanall"), a.scanAllVirus()));
+        file.add(virus);
+
+        file.addSeparator();
+        file.add(item(I18n.tr("menu.file.datadir"), a.dataDir()));
         file.addSeparator();
         file.add(item(I18n.tr("menu.file.quit"), a.quit()));
 
@@ -153,7 +166,10 @@ public final class MenuBarAssembler {
         view.add(thr);
 
         JMenu help = mb.add(new JMenu(I18n.tr("menu.help")));
-        // M4-018: Update-Pruefung gegen GitHub Releases.
+        // M4-025: Dokumentation + ClamAV-Anleitung, dann Update + Ueber.
+        help.add(item(I18n.tr("menu.help.docs"), a.documentation()));
+        help.add(item(I18n.tr("menu.help.clamav"), a.clamavInstallHelp()));
+        help.addSeparator();
         help.add(item(I18n.tr("menu.help.update"), a.updateCheck()));
         help.add(item(I18n.tr("menu.help.about"), a.about()));
 
