@@ -1,6 +1,6 @@
 # UI-Vorgabe (M4/M5) — Desktop-Client
 
-Stand: 12.10.2026, ausformuliert von Georg, niedergeschrieben von Prometheus.
+Stand: 28.12.2026, ausformuliert von Georg, niedergeschrieben von Prometheus.
 
 ## 1. Technologie
 
@@ -112,6 +112,27 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
 `purge` (endgültig, inklusive Anhang-Dateien von der Platte) und `purgeDeleted`
 (Papierkorb leeren). Die vier Standard-Ordner werden für jedes Konto sichergestellt.
 ⚠️ Grenze: Das Löschen wirkt **lokal** — der IMAP-Server wird (noch) nicht informiert.
+
+
+### 8.4 Lesekopf und HTML-Engine (Umsetzung 28.12.2026)
+
+- **Lesekopf (M4-012, §9):** `MailHeaderView` über dem Mailtext. Minimalform (Standard)
+  zeigt `Von: <absender>` und `An: <empfänger>` (nur E-Mail-Adressen). Der Umschalter
+  „Details“/„Weniger“ blendet die Detailform ein (Von mit Name, An, Cc, Betreff, Datum,
+  Message-ID, In-Reply-To, SPF/DKIM/DMARC, Spam-Score + Regel-Begründung). Zustand in
+  `ui_settings` → `reader.header.detailed` (Default `false`). Begründung kommt aus
+  Schema v6 (`messages.spam_reasons`, befüllt von `MailSyncService` via
+  `MessageScoring.explain`).
+- **HTML-Vorschau (M4-013, §10):** `PreviewPane`-Abstraktion; `FxHtmlPane` rendert mit
+  JavaFX WebView (WebKit 21.0.13, JFXPanel) — JavaScript aus, Links per CSS deaktiviert,
+  Remote-Bilder weiter durch M4-010-Vorverarbeitung entfernt, Inline-Bilder als data:-URI,
+  Theme-CSS hell/dunkel. `SwingHtmlPane` bleibt als automatischer Fallback (auch per
+  `-Dmailclient.preview.engine=swing` erzwingbar). `HtmlSanitizer` erlaubt gefilterte
+  Inline-Styles plus Struktur-Tags/Tabellen-Attribute; `<style>`-Blöcke bleiben entfernt.
+  Fat-Jar ~72 MB (Linux-WebKit-Natives).
+- **Abnahme 28.12.2026:** 375 Tests, 0 Failures; xvfb-Probe: WebKit aktiv, Tabelle/
+  Blockquote/Farben gerendert, Lesekopf-Details (Spam 35/100 + Regeln) sichtbar (OCR).
+  Commit 8b69dfc.
 
 
 ## 9. Lesekopf im Lesebereich (Entscheidung 28.12.2026)

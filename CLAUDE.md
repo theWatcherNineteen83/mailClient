@@ -29,13 +29,14 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 `.specify/constitution.md` → `spec.md` / `spec-ui.md` → `plan.md` → `tasks.md`.
 Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Evidenz nachziehen,
 README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
-(F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827);
-offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
+(F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827).
+**M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (375 Tests,
+Commit 8b69dfc). Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
 Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
-verdrahtet (355 Tests grün). Verbleibende Fakten
+verdrahtet. M4-012/M4-013 sind seit 28.12.2026 fertig (375 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -99,7 +100,31 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     läuft immer und VOR dem Scan; policy-blockierte Anhänge gehen nie zum Daemon.
     Schema ist v5 (FTS5); `MailStore.FOLDER_IMPORT` = „Import“ ist lokal — keine
     Flag-Spiegelung zum Server (`remoteFolderFor` → null).
-17. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
+17. **Schema v6 + Spam-Begründung (M4-012):** `messages.spam_reasons` (Format
+    `key=points,key=points`) wird vom `MailSyncService` über `MessageScoring.explain()`
+    gefüllt; `StoredMessage` hat neu `ccAddrs`/`spamReasons`. DemoData und ComposeDialog
+    nutzen den 2-Arg-Konstruktor `new SyncItem(m, score)` → Begründung `NULL` (Lesekopf
+    zeigt dann „Begründung nicht gespeichert“). Wer Score-Logik ändert: `SpamHeuristicScorer.explain`
+    ist die Quelle, `score()` delegiert nur.
+18. **Zwei Vorschau-Engines (M4-013):** `ReaderView` kennt nur `PreviewPane`;
+    `FxHtmlPane` (JavaFX WebView/WebKit) lädt per `loadContent` (keine Basis-URL), JS ist aus,
+    Links sind per CSS `pointer-events:none` deaktiviert, Inline-Bilder gehen als `data:`-URI
+    rein; `SwingHtmlPane` (JEditorPane-Fallback) braucht `CidResolver.solveToFiles` (file://),
+    weil JEditorPane keine data:-URIs kann. Tests dürfen `FxHtmlPane` **nicht headless**
+    instanziieren (JavaFX-Toolkit braucht Display) — `ReaderView`-Standardkonstruktor nutzt
+    deshalb Swing; Live-Probe unter xvfb oder `-Dmailclient.preview.engine=swing`.
+    Das Fat-Jar enthält Linux-WebKit-Natives (~72 MB) und fällt auf anderen Plattformen
+    automatisch auf Swing zurück.
+19. **Sanitizer erlaubt seit M4-013 gefilterte Inline-Styles:** `style`-Attribut läuft durch
+    `HtmlSanitizer.sanitizeStyle` (Eigenschaften-Whitelist, kein `url()`, `expression`,
+    `javascript`, `behavior`, `@import`, `\`/comments); `<style>`-Blöcke und `<script>`
+    bleiben entfernt. Neue Tags h1–h6/blockquote/pre/… und Tabellen-Attribute
+    (colspan/rowspan/align/bgcolor/border/cellpadding/cellspacing) werden validiert.
+    Wer weitere Properties/Tags braucht: nur mit Test in `HtmlSanitizerStyleTest` + XSS-Korpus.
+20. **`ReaderView.component()`** (nicht mehr `scrollPane()`) liefert Lesekopf (`MailHeaderView`)
+    + Badge + Vorschau; `AttachmentBar.wrap` nimmt `JComponent`. Umschalter-Zustand:
+    `ui_settings` Key `reader.header.detailed` (Default false = Minimalform).
+21. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
     lokal JDK 25 vs. CI Temurin 21): Der Mock-Listener kann nach close() weiter
     Antworten liefern. „Unerreichbarer Server“-Tests deshalb mit einem Port bauen,
     der NIE einen Listener hatte (Probe-`ServerSocket(0)` ohne Accept-Thread binden,

@@ -2,7 +2,7 @@
 
 **Project:** Modular Java Mail Client (`de.metis.mail`)
 **Author:** Prometheus (OpenClaw Agent)
-**Date:** 11.10.2026 (letzte Änderung: 26.12.2026 — Review-Befunde eingearbeitet, siehe `.specify/review-2026-12-26.md`)
+**Date:** 11.10.2026 (letzte Änderung: 28.12.2026 — M4-012 Lesekopf + M4-013 HTML-Engine)
 **Status:** In Arbeit — Review-Fixes (Phase 5b) vor M5
 
 ## Task Breakdown
@@ -62,8 +62,8 @@
 | M4-010 | Vorschau wahlweise integriert oder im Standardbrowser des Systems | ✅ FERTIG 13.10.2026: Ansicht → „Vorschau öffnen mit" (integriert / Systembrowser, in SQLite persistiert) + „Ausgewählte Mail im Browser öffnen"; PreviewExport schreibt UTF-8 + restriktive CSP (default-src none, kein Tracking), Desktop.browse mit Fallback auf integriert; PreviewExportTest 3 Tests (Commit d2d96c1) **Erweiterung 18.10.2026 — Inline-Bilder (cid:) FERTIG**: Content-ID im Converter erfasst (Modell+Converter), in Schema v4 gespeichert (Migration v3→v4), CidResolver ersetzt cid:-Verweise; Systembrowser per data: (CSP img-src data:), integrierte JEditorPane-Ansicht per file:// aus dem sicheren Temp-Ordner. Grund für file://: JEditorPane loest data:-URIs nicht auf (HTML-3.2-Limit) — NICHT aus Sicherheitsgruenden (data: ist nach Sanitizer+CSP unbedenklich). Dateinamen strikt [A-Za-z0-9._-], je Mail ein eigenes Unterverzeichnis gegen Ueberschreiben. Commits 020ec42/2487194/cd2e2d1/c279c8b/afa6d7c/d3a9a30 **Erweiterung 19.10.2026 — Tracking-Schutz FERTIG**: HtmlSanitizer.sanitize(html, stripRemoteImages) entfernt http(s)/ftp aus img src in der integrierten Vorschau (alt-Text bleibt, data:/cid:/file: unberuehrt), Zaehler lastRemoteImagesStripped() + Statuszeilen-Hinweis, Opt-in je Absender (Ansicht -> Bilder dieses Absenders laden, preview.images.<adresse> in ui_settings); 4 neue Tests, 223 gesamt, Commit ab0b094. **Review 26.12.2026:** Tracking-Schutz umgehbar (kaputte Tags, B2) + StackOverflowError bei langen Tags (B3) — Status „geschlossen" war verfrüht, siehe review-2026-12-26.md **→ behoben in Phase 5b (26.12.2026): R-010.** | Prometheus |
 | M4-011 | Ablageort der Daten wählbar (portabel neben dem Jar oder Benutzerprofil) | ✅ FERTIG 13.10.2026: AppPaths mit Auflösung -Dmailclient.data > location.txt > portable.txt neben dem Jar > ~/MailClient-Daten > OS-Standard (Windows %APPDATA%\\MailClient); Menü Datei → Datenordner… (Portabel/Benutzerverzeichnis/eigener Ordner/öffnen), Start loggt den Ordner; AppPathsTest 6 Tests (Commit d2d96c1) | Prometheus |
 
-| M4-012 | Lesekopf im Lesebereich: Minimalform (nur Absender-/Empfänger-Adresse) ↔ Detailform (Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC, Spam-Score + Regel-Begründung); Umschalter persistiert (reader.header.detailed) | 🟡 GEPLANT 28.12.2026 — Spec in .specify/spec-ui.md §9 | Prometheus |
-| M4-013 | HTML-Vorschau mit echter Browser-Engine: JavaFX WebView (WebKit) via JFXPanel, JS aus, Links inaktiv, Sanitizer vorgelagert, Inline-Bilder als data:-URI; automatischer Fallback JEditorPane | 🟡 GEPLANT 28.12.2026 — Spec in .specify/spec-ui.md §10 | Prometheus |
+| M4-012 | Lesekopf im Lesebereich: Minimalform (nur Absender-/Empfänger-Adresse) ↔ Detailform (Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC, Spam-Score + Regel-Begründung); Umschalter persistiert (reader.header.detailed) | ✅ FERTIG 28.12.2026: Schema **v6** (`messages.spam_reasons`, Migration v5→v6); `SpamHeuristicScorer.explain()` + `MessageScoring.explain/encode/parse` liefern Regeln→Punkte; `MailSyncService` speichert die Begründung, `StoredMessage` neu mit `ccAddrs`/`spamReasons`; `MailHeaderView` (Minimalform nur Absender-/Empfänger-Adresse; „Details“/„Weniger“ zeigt Von/An/Cc, Betreff, Datum, Message-ID, In-Reply-To, SPF/DKIM/DMARC, Spam-Score mit Ampelstufe + Regel-Begründung; Alt-Mails ohne Begründung mit Hinweis); Zustand in `ui_settings` `reader.header.detailed`; i18n de+en. Tests: SpamExplanationTest (5), MailHeaderViewTest (5), SpamReasonsStorageTest (2 inkl. v5-Migration), ReaderViewTest +1. 375 Tests grün. Commit 8b69dfc. | Prometheus |
+| M4-013 | HTML-Vorschau mit echter Browser-Engine: JavaFX WebView (WebKit) via JFXPanel, JS aus, Links inaktiv, Sanitizer vorgelagert, Inline-Bilder als data:-URI; automatischer Fallback JEditorPane | ✅ FERTIG 28.12.2026: `PreviewPane`-Abstraktion + `FxHtmlPane` (JavaFX WebView 21.0.13: JavaScript aus, Links per CSS `pointer-events:none`, `loadContent` nur mit sanitisiertem HTML ohne Basis-URL, Inline-Bilder als `data:`-URI, Theme-CSS hell/dunkel) + `SwingHtmlPane` (bisheriges JEditorPane) + `HtmlPreviewPanes.create` mit automatischem Fallback und `-Dmailclient.preview.engine=swing`; `HtmlSanitizer` erweitert um **gefilterte Inline-Styles** (Eigenschaften-Whitelist, kein `url()`/`expression`/`javascript`/`behavior`/`@import`), Struktur-Tags (h1–h6, blockquote, pre, …) und Tabellen-Attribute (colspan/rowspan/align/bgcolor/border/cellpadding/cellspacing validiert); `<style>`-Blöcke und `<script>` bleiben entfernt. `ReaderView.component()` liefert Lesekopf+Badge+Vorschau. Live-Probe unter xvfb: `WEB=true`, gerenderte Tabelle/Blockquote/Farben + Details per OCR bestätigt. Fat-Jar 71,8 MB (Linux-WebKit-Natives); 375 Tests grün. Commit 8b69dfc. | Prometheus |
 
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
@@ -108,6 +108,13 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 **Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
+
+**Abnahme M4-012 + M4-013 (28.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
+→ BUILD SUCCESSFUL, **375 Tests, 0 Fehler** (core 170, protocol 31, storage 86, desktop 88;
++20 Tests). Live-Probe des Fat-Jars unter xvfb: WebKit-Engine aktiv, Kontoauszug-Mail
+mit Tabelle/Blockquote/Farben gerendert, Lesekopf-Details (Spam 35/100, Regeln
+„Dringlichkeitswörter +15, Fehlende Authentifizierung +20“) per OCR bestätigt.
+Commit 8b69dfc.
 
 ### Phase 6: Android UI (M5) — erst nach Phase 5b
 

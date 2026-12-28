@@ -11,6 +11,10 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`)
 - Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.1.0.jar`
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
+- Seit M4-013 enthält das Jar zusätzlich die **JavaFX-WebView-Natives (WebKit) für Linux**
+  (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
+  auf die einfache Swing-Ansicht (JEditorPane) zurück; ein Build auf der Zielplattform nimmt
+  den passenden JavaFX-Klassifikator. Abschalten: `-Dmailclient.preview.engine=swing`.
 
 ### Ablageort der Daten
 
@@ -34,15 +38,19 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 | `de.metis.mail.storage` | `MboxSplitter`, `SearchQueryBuilder` | mbox → EML; sichere SQL-Suchklauseln (Platzhalter, ESCAPE) |
 | `de.metis.mail.module` | `ClamdClient` | ClamAV TCP-Client (PING/VERSION/INSTREAM, 4-Byte-Längenpräfix) |
 | `de.metis.mail.protocol` | `ImapMailClient`, `Pop3MailClient`, `SmtpMailClient`, `MailClientConfig`, `MessageConverter` | IMAP/POP3/SMTP via Jakarta Mail |
-| `de.metis.mail.db` | `MailStore`, `StoredMessage`, `SyncItem`, `SyncService` | SQLite (Schema v4: accounts/folders/messages/attachments + auth_spf/dkim/dmarc + content_id), Suche, Papierkorb, Sync |
+| `de.metis.mail.db` | `MailStore`, `StoredMessage`, `SyncItem`, `SyncService` | SQLite (Schema v6: accounts/folders/messages/attachments + auth_spf/dkim/dmarc + content_id + spam_reasons), Suche (FTS5), Papierkorb, Sync |
 | `de.metis.mail.sync`, `...threading` | `MailSyncService`, `MessageThreader` | Sync-Pipeline, JWZ-Threading |
-| `de.metis.mail.desktop` | `MailDesktopApp`, `MailFrame`, `AccountDialog`, `ComposeDialog`, `AppPaths`, `PreviewExport`, `Theme`, `UiSettings`, `LayoutPreset`, `I18n`, `DemoData`, `MenuBarAssembler`, `LayoutAssembler`, `ReaderView`, `AttachmentBar`, `ToolBarAssembler` | Swing-Shell (M4): Konten-CRUD, Sync, Papierkorb, Suche, Sicherheits-Ampel, Vorschau, Design/Layouts, DE/EN |
+| `de.metis.mail.desktop` | `MailDesktopApp`, `MailFrame`, `AccountDialog`, `ComposeDialog`, `AppPaths`, `PreviewExport`, `Theme`, `UiSettings`, `LayoutPreset`, `I18n`, `DemoData`, `MenuBarAssembler`, `LayoutAssembler`, `ReaderView`, `AttachmentBar`, `ToolBarAssembler`, `MailHeaderView`, `FxHtmlPane`, `PreviewPane` | Swing-Shell (M4): Konten-CRUD, Sync, Papierkorb, Suche, Sicherheits-Ampel, Vorschau, Design/Layouts, DE/EN |
 
 ## Sicherheit
 
 - **Passwörter verschlüsselt** in SQLite (Präfix `enc1:`), Schlüssel in `keyring.key` (Rechte 0600,
   beim ersten Start zufällig erzeugt). Klartext-Altbestand bleibt lesbar.
-- **HTML-Sanitizer** vor jeder Anzeige (Whitelist, keine Skripte/Event-Handler). Die Vorschau im
+- **HTML-Sanitizer** vor jeder Anzeige (Whitelist, keine Skripte/Event-Handler). Seit M4-013
+  erlaubt er **gefilterte Inline-Styles** (Eigenschaften-Whitelist; `url()`, `expression`,
+  `javascript:`, `behavior`, `@import` fliegen raus) sowie harmlose Struktur-Tags und
+  Tabellen-Attribute — `<style>`-Blöcke und `<script>` bleiben entfernt. Die WebView-Vorschau
+  läuft mit **abgeschaltetem JavaScript** und deaktivierten Links (`pointer-events: none`). Die Vorschau im
   Systembrowser bekommt zusätzlich eine restriktive CSP (`default-src 'none'`) — damit lädt der
   Browser keine entfernten Bilder/Skripte nach (kein Tracking-Pixel).
   **Review 26.12.2026 (B2/B3) — behoben in Phase 5b:** Der Sanitizer ist jetzt ein linearer
@@ -73,13 +81,15 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
 - **Orientierung für Agenten (Claude u. a.):** [CLAUDE.md](CLAUDE.md)
 - **Status:** Phase 5b in [.specify/tasks.md](.specify/tasks.md) abgeschlossen (R-001…R-017).
   **Phase 5c (26.12.2026): ClamAV-Verdrahtung (opt-in), FTS5-Volltextsuche (Schema v5),
-  mbox-Import-UI umgesetzt — 355 Tests, 0 Fehler.**
+  mbox-Import-UI umgesetzt.**
+  **M4-012/M4-013 (28.12.2026): Lesekopf (Minimalform ↔ Details inkl. Spam-Begründung) und
+  HTML-Vorschau mit WebKit (JavaFX WebView, Fallback JEditorPane) — 375 Tests, 0 Fehler.**
   Offen: Strato-Livetest, danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 355 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 375 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-0.1.0.jar — ein File, Start per java -jar (JDK 17+)
 ```
@@ -137,7 +147,13 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     (siehe `.specify/review-2026-12-26.md`), **FTS5-Volltextsuche über den ganzen Body**
     (Schema v5, LIKE-Fallback), **mbox-Import** (Datei → „mbox importieren…“, Ordner „Import“),
     **ClamAV-Anhangscan** (opt-in, INFECTED = Stopp, Fail-open bei totem Daemon).
-    Teststand: **355 JUnit-5-Tests, 0 Failures**.
+  - **Seit 28.12.2026 zusätzlich (M4-012/013):** **Lesekopf** über dem Leser — Minimalform
+    zeigt nur Absender- und Empfänger-Adresse, Umschalter „Details“ blendet Von/An/Cc, Betreff,
+    Datum, Message-ID, SPF/DKIM/DMARC sowie den **Spam-Score mit Regel-Begründung** ein
+    (Schema v6 `spam_reasons`); **HTML-Vorschau mit JavaFX WebView (WebKit)** statt JEditorPane,
+    JavaScript aus, Links inaktiv, entfernte Bilder weiter standardmäßig blockiert; sanitiser
+    erlaubt jetzt **gefilterte Inline-Styles** und Struktur-Tags (h1–h6, blockquote, Tabellen-Attribute);
+    Teststand: **375 JUnit-5-Tests, 0 Failures**.
   - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 

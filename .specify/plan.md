@@ -112,8 +112,11 @@ mailclient/
 
 ### 4. HTML Sanitization Strategy
 - Whitelist-based approach (only allow known safe tags)
-- Strip all attributes by default
-- Remove all script tags and on* event attributes
+- Strip unknown attributes; whitelisted attributes only
+- Remove all script/style blocks and on* event attributes
+- Since M4-013: filtered inline `style` attributes (property whitelist, no `url()`/`expression`/
+  `javascript`/`behavior`/`@import`), structural tags h1–h6/blockquote/pre etc., validated
+  table attributes — for a usable preview without weakening the XSS boundary
 - No exception throwing — malformed HTML gets sanitized, not crashed
 
 ### 5. Spam Filtering Strategy
@@ -125,6 +128,19 @@ mailclient/
 - TCP/CLI communication only (no bundled GPL code)
 - Optional module — can be enabled/disabled independently
 - User configures host:port in settings
+
+### 7. HTML Preview Engine (M4-013, 28.12.2026)
+- Embedded browser engine like Thunderbird (Gecko) / Outlook (Word/MSHTML, WebView2):
+  JavaFX WebView (WebKit) via JFXPanel; JavaScript disabled, links inactive
+- `PreviewPane` abstraction with automatic JEditorPane fallback if JavaFX/WebKit is unavailable
+  (or forced via `-Dmailclient.preview.engine=swing`)
+- Trade-off accepted: openjfx dependencies per OS/arch classifier; fat jar ~72 MB (Linux)
+
+### 8. Reader Header (M4-012, 28.12.2026)
+- Minimal view (default): only sender and recipient address; toggle to details
+  (persisted in `ui_settings` as `reader.header.detailed`)
+- Details include the spam filter result including the triggered rules; reasons are stored
+  at sync time in schema v6 (`messages.spam_reasons`)
 
 ## Quality Gates
 
