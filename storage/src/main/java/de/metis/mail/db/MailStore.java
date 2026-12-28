@@ -3,6 +3,8 @@ package de.metis.mail.db;
 import de.metis.mail.model.MailMessage;
 import de.metis.mail.security.AuthenticationResultsParser;
 import de.metis.mail.security.SecretProtector;
+import de.metis.mail.security.SecurityBadge;
+import de.metis.mail.spam.MessageScoring;
 import de.metis.mail.storage.SearchQueryBuilder;
 import de.metis.mail.threading.MessageThreader;
 
@@ -42,7 +44,7 @@ import java.util.stream.Collectors;
 public class MailStore implements AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(MailStore.class.getName());
-    public static final int SCHEMA_VERSION = 6;
+    public static final int SCHEMA_VERSION = 7;
     private static final int BATCH_SIZE = 1000;
 
     private static final String UPSERT_MESSAGE_SQL = """
@@ -213,12 +215,21 @@ public class MailStore implements AutoCloseable {
             // Migration v5 -> v6 (M4-012): Spam-Begruendung (Regel=Punkte,...)
             addColumnsIfMissing(s, "messages", new String[]{"spam_reasons TEXT"});
             s.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
+            int oldVersion = 0;
+            try (ResultSet rs = s.executeQuery("SELECT version FROM schema_version")) {
+                if (rs.next()) oldVersion = rs.getInt(1);
+            }
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_folder_date ON messages(folder_id, sent_date DESC)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_message_id ON messages(message_id)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_thread ON messages(thread_id)");
 
             // F-FTS5 (v5): Volltextindex ueber Betreff/Absender/Text/Vorschau.
             initFts(s);
+
+            // M4-014 (v7): Bestandsmails nach der SPF/DKIM/DMARC-Regel hochstufen.
+            if (oldVersion > 0 && oldVersion < 7) {
+                backfillAuthSpamPolicy();
+            }
 
             try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM schema_version")) {
                 if (rs.next() && rs.getInt(1) == 0) {
@@ -519,21 +530,51 @@ public class MailStore implements AutoCloseable {
 
     /** SPF/DKIM/DMARC-Status aus dem Authentication-Results-Header (M4-004). */
     private static String[] authResultsOf(MailMessage m) {
-        String[] out = new String[]{null, null, null};
-        String header = firstHeader(m, "Authentication-Results");
-        if (header == null || header.isBlank()) {
-            return out;
-        }
-        for (AuthenticationResultsParser.AuthResult r : new AuthenticationResultsParser().parse(header)) {
-            if (r.protocol == null || r.status == null) continue;
-            switch (r.protocol.toLowerCase(java.util.Locale.ROOT)) {
-                case "spf" -> out[0] = r.status;
-                case "dkim" -> out[1] = r.status;
-                case "dmarc" -> out[2] = r.status;
-                default -> { }
+        // M4-014: eine Implementierung fuer Speichern (auth_*) und Spam-Regel.
+        return AuthenticationResultsParser.summarizeHeader(firstHeader(m, "Authentication-Results"));
+    }
+
+    /**
+     * M4-014 (28.12.2026): einmaliger Backfill fuer Bestandsdaten. Mails mit
+     * 1 bzw. >=2 nicht erfuellten SPF/DKIM/DMARC-Pruefungen bekommen mindestens
+     * Spamverdacht (30) bzw. Spam (65). Die Anhebung wird als Begruendung
+     * (auth_checks_&lt;n&gt;=delta) an spam_reasons angehaengt.
+     */
+    private void backfillAuthSpamPolicy() throws SQLException {
+        List<Object[]> updates = new ArrayList<>();
+        String select = "SELECT id, spam_score, spam_reasons, auth_spf, auth_dkim, auth_dmarc"
+                + " FROM messages WHERE spam_score < " + MessageScoring.AUTH_SPAM_SCORE
+                + " AND (auth_spf IS NOT NULL OR auth_dkim IS NOT NULL OR auth_dmarc IS NOT NULL)";
+        try (PreparedStatement sel = conn.prepareStatement(select);
+             ResultSet rs = sel.executeQuery()) {
+            while (rs.next()) {
+                Integer failed = SecurityBadge.failedChecks(rs.getString("auth_spf"),
+                        rs.getString("auth_dkim"), rs.getString("auth_dmarc"));
+                if (failed == null || failed == 0) continue;
+                int score = rs.getInt("spam_score");
+                int floor = MessageScoring.authFloor(failed);
+                if (score >= floor) continue;
+                int delta = floor - score;
+                String key = MessageScoring.authReasonKey(failed);
+                String existing = rs.getString("spam_reasons");
+                String reasons = (existing == null || existing.isBlank())
+                        ? key + "=" + delta : existing + "," + key + "=" + delta;
+                updates.add(new Object[]{floor, reasons, rs.getLong("id")});
             }
         }
-        return out;
+        if (!updates.isEmpty()) {
+            try (PreparedStatement upd = conn.prepareStatement(
+                    "UPDATE messages SET spam_score=?, spam_reasons=? WHERE id=?")) {
+                for (Object[] u : updates) {
+                    upd.setInt(1, (Integer) u[0]);
+                    upd.setString(2, (String) u[1]);
+                    upd.setLong(3, (Long) u[2]);
+                    upd.addBatch();
+                }
+                upd.executeBatch();
+            }
+        }
+        LOG.info("M4-014 auth-spam backfill: " + updates.size() + " messages upgraded");
     }
 
     private String joinAddresses(List<MailMessage.MailAddress> addrs) {

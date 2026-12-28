@@ -1,6 +1,8 @@
 package de.metis.mail.spam;
 
 import de.metis.mail.model.MailMessage;
+import de.metis.mail.security.AuthenticationResultsParser;
+import de.metis.mail.security.SecurityBadge;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -23,6 +25,23 @@ public final class MessageScoring {
 
     private MessageScoring() { }
 
+    /** M4-014: 1 von 3 Sicherheitspruefungen nicht erfuellt -> Spamverdacht (>=30). */
+    public static final int AUTH_SUSPECT_SCORE = 30;
+    /** M4-014: >=2 von 3 Pruefungen nicht erfuellt -> Spam (>60, rot). */
+    public static final int AUTH_SPAM_SCORE = 65;
+
+    /** Mindest-Score aus der Anzahl nicht erfuellter SPF/DKIM/DMARC-Pruefungen. */
+    public static int authFloor(int failedChecks) {
+        if (failedChecks >= 2) return AUTH_SPAM_SCORE;
+        if (failedChecks == 1) return AUTH_SUSPECT_SCORE;
+        return 0;
+    }
+
+    /** Begruendungs-Key fuer die UI (spam.reason.auth_checks_<n>). */
+    public static String authReasonKey(int failedChecks) {
+        return "auth_checks_" + Math.max(1, Math.min(3, failedChecks));
+    }
+
     /** Ergebnis: Score 0-100 + Begruendung (Regel-Key -> Punkte). */
     public record Scored(int score, Map<String, Integer> reasons) { }
 
@@ -40,12 +59,28 @@ public final class MessageScoring {
             fromHeader = name + " <" + first.getEmail() + ">";
         }
         String returnPath = firstHeader(m, "Return-Path");
-        boolean hasAuth = firstHeader(m, "Authentication-Results") != null;
+        String authHeader = firstHeader(m, "Authentication-Results");
+        boolean hasAuth = authHeader != null;
         String body = m.getPlainTextBody() != null ? m.getPlainTextBody() : m.getHtmlBody();
         try {
             SpamHeuristicScorer.Explanation ex =
                     scorer.explain(fromHeader, returnPath, m.getSubject(), body, hasAuth);
-            return new Scored(ex.score(), ex.reasons());
+            Map<String, Integer> reasons = new LinkedHashMap<>(ex.reasons());
+            int score = ex.score();
+            // M4-014 (Georg 28.12.2026): SPF/DKIM/DMARC haben Vorrang vor der Heuristik.
+            // >=2 von 3 nicht erfuellt -> mindestens Spam (65, >60-Schwelle);
+            // 1 von 3 nicht erfuellt -> mindestens Spamverdacht (30).
+            // Ohne jeden Pruefwert (kein Authentication-Results) keine Hochstufung.
+            String[] auth = AuthenticationResultsParser.summarizeHeader(authHeader);
+            Integer failed = SecurityBadge.failedChecks(auth[0], auth[1], auth[2]);
+            if (failed != null && failed > 0) {
+                int floor = authFloor(failed);
+                if (score < floor) {
+                    reasons.put(authReasonKey(failed), floor - score);
+                    score = floor;
+                }
+            }
+            return new Scored(score, Collections.unmodifiableMap(reasons));
         } catch (Exception e) {
             return new Scored(0, Collections.emptyMap());
         }

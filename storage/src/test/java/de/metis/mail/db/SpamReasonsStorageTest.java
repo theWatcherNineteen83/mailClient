@@ -60,6 +60,58 @@ class SpamReasonsStorageTest {
     }
 
     @Test
+    void authSpamPolicyBackfillsExistingRowsOnUpgradeToV7() throws SQLException {
+        Path db = dir.resolve("alt6.db");
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
+             Statement s = c.createStatement()) {
+            s.executeUpdate("CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + " name TEXT NOT NULL UNIQUE, protocol TEXT NOT NULL DEFAULT 'imap', host TEXT, port INTEGER,"
+                    + " smtp_host TEXT, smtp_port INTEGER, username TEXT, email TEXT, password TEXT,"
+                    + " security TEXT NOT NULL DEFAULT 'ssl', smtp_security TEXT NOT NULL DEFAULT 'ssl',"
+                    + " created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+            s.executeUpdate("CREATE TABLE folders (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+                    + " name TEXT NOT NULL, last_uid INTEGER NOT NULL DEFAULT 0, UNIQUE(account_id, name))");
+            s.executeUpdate("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    + " folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,"
+                    + " message_id TEXT NOT NULL, in_reply_to TEXT, refs TEXT, from_addr TEXT, from_name TEXT,"
+                    + " to_addrs TEXT, cc_addrs TEXT, subject TEXT NOT NULL, sent_date INTEGER, preview TEXT,"
+                    + " body_text TEXT, body_html TEXT, spam_score INTEGER NOT NULL DEFAULT 0,"
+                    + " auth_spf TEXT, auth_dkim TEXT, auth_dmarc TEXT, spam_reasons TEXT,"
+                    + " unseen INTEGER NOT NULL DEFAULT 1, flagged INTEGER NOT NULL DEFAULT 0,"
+                    + " deleted INTEGER NOT NULL DEFAULT 0, thread_id INTEGER,"
+                    + " UNIQUE(folder_id, message_id))");
+            s.executeUpdate("CREATE TABLE schema_version (version INTEGER NOT NULL)");
+            s.executeUpdate("INSERT INTO schema_version(version) VALUES (6)");
+            s.executeUpdate("INSERT INTO accounts(name, protocol, host) VALUES('legacy','imap','imap.x.de')");
+            s.executeUpdate("INSERT INTO folders(account_id, name) VALUES(1,'Posteingang')");
+            s.executeUpdate("INSERT INTO messages(folder_id, message_id, subject, spam_score,"
+                    + " auth_spf, auth_dkim, auth_dmarc, spam_reasons) VALUES"
+                    + " (1,'<b1@x>','Zwei Fehler',0,'fail','fail','pass',NULL),"
+                    + " (1,'<b2@x>','Ein Fehler',0,'pass','pass','none',NULL),"
+                    + " (1,'<b3@x>','Alles gut',0,'pass','pass','pass',NULL),"
+                    + " (1,'<b4@x>','Schon Spam',80,'fail','fail','pass',NULL),"
+                    + " (1,'<b5@x>','Mit Grund',5,'fail','pass','pass','missing_auth=5')");
+        }
+        try (MailStore store = new MailStore(db, dir.resolve("attachments"))) {
+            java.util.Map<String, StoredMessage> bySubject = new java.util.HashMap<>();
+            for (StoredMessage m : store.listMessages(1, 20, 0)) bySubject.put(m.subject(), m);
+
+            assertEquals(65, bySubject.get("Zwei Fehler").spamScore());
+            assertEquals("auth_checks_2=65", bySubject.get("Zwei Fehler").spamReasons());
+            assertEquals(30, bySubject.get("Ein Fehler").spamScore());
+            assertEquals("auth_checks_1=30", bySubject.get("Ein Fehler").spamReasons());
+            assertEquals(0, bySubject.get("Alles gut").spamScore());
+            assertNull(bySubject.get("Alles gut").spamReasons());
+            assertEquals(80, bySubject.get("Schon Spam").spamScore(),
+                    "bereits hoeher bewertete Mail bleibt unveraendert");
+            assertEquals(30, bySubject.get("Mit Grund").spamScore());
+            assertEquals("missing_auth=5,auth_checks_1=25", bySubject.get("Mit Grund").spamReasons(),
+                    "vorhandene Begruendung wird ergaenzt, nicht ueberschrieben");
+        }
+    }
+
+    @Test
     void legacyDatabaseGetsSpamReasonsColumn() throws SQLException {
         Path db = dir.resolve("alt5.db");
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());

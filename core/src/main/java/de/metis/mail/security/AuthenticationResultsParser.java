@@ -78,6 +78,30 @@ public class AuthenticationResultsParser {
         return results;
     }
 
+    /**
+     * M4-014 (28.12.2026): kompakte Sicht [SPF, DKIM, DMARC] fuer die Spam-Regel.
+     * Pro Protokoll zaehlt der letzte Treffer (gleiche Semantik wie
+     * MailStore.authResultsOf); fehlende Werte bleiben null.
+     */
+    public String[] summarize(String headerValue) {
+        String[] out = new String[]{null, null, null};
+        if (headerValue == null || headerValue.isBlank()) return out;
+        for (AuthResult r : parse(headerValue)) {
+            if (r.protocol == null || r.status == null) continue;
+            switch (r.protocol.toLowerCase(Locale.ROOT)) {
+                case "spf" -> out[0] = r.status;
+                case "dkim" -> out[1] = r.status;
+                case "dmarc" -> out[2] = r.status;
+                default -> { }
+            }
+        }
+        return out;
+    }
+
+    public static String[] summarizeHeader(String headerValue) {
+        return new AuthenticationResultsParser().summarize(headerValue);
+    }
+
     private AuthResult parsePart(String part) {
         Matcher m = RESULT_PATTERN.matcher(part);
         if (!m.find()) {

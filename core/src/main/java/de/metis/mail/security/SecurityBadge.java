@@ -111,6 +111,28 @@ public class SecurityBadge {
         return sb.toString().trim();
     }
 
+    /**
+     * M4-014 (28.12.2026): Anzahl gemeldeter, nicht erfuellter Pruefungen
+     * (Status vorhanden und != pass) unter SPF/DKIM/DMARC. Nicht im Header
+     * genannte Protokolle gelten NICHT als Fehlschlag (unbekannt); null, wenn
+     * ueberhaupt keine Pruefdaten vorliegen — dann greift keine Hochstufung.
+     */
+    public static Integer failedChecks(String spf, String dkim, String dmarc) {
+        boolean any = isKnown(spf) || isKnown(dkim) || isKnown(dmarc);
+        if (!any) {
+            return null;
+        }
+        int failed = 0;
+        if (isKnown(spf) && !"pass".equalsIgnoreCase(spf)) failed++;
+        if (isKnown(dkim) && !"pass".equalsIgnoreCase(dkim)) failed++;
+        if (isKnown(dmarc) && !"pass".equalsIgnoreCase(dmarc)) failed++;
+        return failed;
+    }
+
+    private static boolean isKnown(String v) {
+        return v != null && !v.isBlank();
+    }
+
     private static boolean containsFail(String... values) {
         for (String v : values) {
             if ("fail".equalsIgnoreCase(v)) {
