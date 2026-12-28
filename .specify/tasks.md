@@ -67,6 +67,11 @@
 
 | M4-014 | Spam-Einstufung nach Sicherheitsprüfungen (Georg 28.12.2026): ≥2 von 3 SPF/DKIM/DMARC nicht erfüllt → Spam, 1 von 3 → Spamverdacht | ✅ FERTIG 28.12.2026: `SecurityBadge.failedChecks()` (zählt nur gemeldete, nicht bestandene Prüfungen; fehlende Protokolle = unbekannt, kein Fehlschlag) + `AuthenticationResultsParser.summarizeHeader()`; `MessageScoring.explain()` hebt den Score auf mindestens **65** (Spam, >60-Schwelle) bei ≥2 Fehlern bzw. **30** (Spamverdacht) bei 1 Fehler an und schreibt `auth_checks_<n>=delta` in die Begründung; Schema **v7** mit einmaligem Backfill für Bestandsmails (auth_* vorhanden, Score unter Schwelle; bestehende Begründungen werden ergänzt). i18n de/en. Tests: AuthSpamRuleTest (8), SpamReasonsStorageTest +1 (v6→v7-Backfill mit 5 Fällen). 384 Tests grün. | Prometheus |
 
+| M4-015 | Spam-Score auch in der Minimalform des Lesekopfs anzeigen | ✅ FERTIG 28.12.2026: `MailHeaderView` zeigt neben Von/An den kompakten Spam-Score (`Spam: 45 % (Verdächtig)`, Ampelfarbe, Tooltip); in der Detailansicht ausgeblendet (dort Detailzeile mit Begründung). i18n `spam.compact` de/en; MailHeaderViewTest erweitert. 384 Tests grün. | Prometheus |
+| M4-016 | JAR-Version aus dem Release-Tag (statt fix 0.1.0) | ✅ FERTIG 28.12.2026: Root-Version 0.2.3, `desktop/build.gradle` `archiveVersion` = `APP_VERSION` (CI, aus Tag `vX.Y.Z`) oder Projektversion; Workflow übergibt Tag-Namen, Artifact/Release-Glob `MailClient-*.jar`. Release-Assets heißen damit `MailClient-0.2.3.jar` u. s. w. | Prometheus |
+
+| M4-017 | ClamAV-Virenscanner-Test: Anbindung/Installation prüfen (VERSION + EICAR-INSTREAM) | ✅ FERTIG 28.12.2026 (Georg): `ClamAvScanner.selfTest(host, port)` — VERSION-Abfrage + EICAR-Teststream (68 Bytes, Standard-Testdatei), Erfolg nur bei `FOUND`; wirft nie (Fehler → `SelfTest.ok=false`). UI: Button „Testen“ im Dialog Datei → ClamAV-Server… (Ergebnis im Dialog) und automatischer Selbsttest nach Speichern statt reiner VERSION-Abfrage; i18n `clamav.test.*` de/en. Tests: ClamAvSelfTestTest (4: EICAR-Konstante, FOUND→ok, OK→nicht ok, unerreichbar ohne Exception). 388 Tests grün. | Prometheus |
+
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
 Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
@@ -110,6 +115,8 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 **Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
+
+**Abnahme M4-015 + M4-016 + M4-017 (28.12.2026):** 388 Tests grün (core 182, protocol 31, storage 87, desktop 88); Fat-Jar lokal als `MailClient-0.2.3.jar` gebaut (Version folgt Root-Projektversion/Tag).
 
 **Abnahme M4-014 (28.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build` →
 BUILD SUCCESSFUL, **384 Tests, 0 Fehler** (core 178, protocol 31, storage 87, desktop 88;

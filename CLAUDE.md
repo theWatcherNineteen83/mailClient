@@ -15,7 +15,7 @@ Mail), `storage` (SQLite-MailStore, Sync, Threading), `desktop` (Swing-Shell + F
 
 ```bash
 GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-Tests
-./gradlew :desktop:fatJar                          # MailClient-0.1.0.jar (JDK 17+ startbar)
+./gradlew :desktop:fatJar                          # MailClient-<Version>.jar (JDK 17+ startbar)
 ```
 
 - JDK 17+ nötig; auf kali stirbt der Gradle-Daemon mit Default-Heap → `--no-daemon` + 3g.
@@ -31,13 +31,14 @@ Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Eviden
 README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 (F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827).
 **M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (Commit 8b69dfc).
-**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 384 Tests).
+**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 388 Tests).
+**M4-015/M4-016/M4-017: Spam-Score in der Minimalform, JAR-Version aus dem Tag** (`MailClient-0.2.3.jar`), **ClamAV-Selbsttest (VERSION + EICAR)** im Server-Dialog.
 Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
 Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
-verdrahtet. M4-012/M4-013/M4-014 sind seit 28.12.2026 fertig (384 Tests grün). Verbleibende Fakten
+verdrahtet. M4-012…M4-017 sind seit 28.12.2026 fertig (388 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -133,7 +134,16 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     in `MailStore.backfillAuthSpamPolicy()` einmalig angehoben. Wer die Schwellen ändert:
     `MessageScoring.AUTH_SPAM_SCORE`/`AUTH_SUSPECT_SCORE`; die Liste färbt >60 rot/≥30 orange
     (SpamPercentRenderer), der Lesekopf <30/<60.
-22. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
+22. **JAR-Version (M4-016):** `desktop/build.gradle` setzt `archiveVersion` auf
+    `APP_VERSION` (CI: Tag ohne führendes `v`) bzw. `project.version` (Root, aktuell 0.2.3).
+    Beim Release-Tag also `MailClient-0.2.3.jar`; Workflow-Glob `MailClient-*.jar` — wer
+    den Dateinamen fest verdrahtet, bricht den Release.
+23. **ClamAV-Selbsttest (M4-017):** `ClamAvScanner.selfTest(host, port)` = VERSION +
+    EICAR-INSTREAM (muss `FOUND` liefern). `ClamdClient.streamScan` sendet real
+    `nINSTREAM\n` (clamd-Eigenart!) — Mock-Server müssen `INSTREAM` UND `nINSTREAM`
+    akzeptieren, sonst antworten sie `ERROR` (Testfalle in ClamAvSelfTestTest gelöst).
+    Dialog: „Testen“ + automatisch nach Speichern; Fail-open-Verhalten von `scan()` bleibt.
+24. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
     lokal JDK 25 vs. CI Temurin 21): Der Mock-Listener kann nach close() weiter
     Antworten liefern. „Unerreichbarer Server“-Tests deshalb mit einem Port bauen,
     der NIE einen Listener hatte (Probe-`ServerSocket(0)` ohne Accept-Thread binden,

@@ -6,10 +6,11 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 
 ## Download & Start
 
-- **Aktuelles Release:** [v0.2.2](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
-- **Direkt:** [MailClient-0.1.0.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.2/MailClient-0.1.0.jar)
+- **Aktuelles Release:** [v0.2.3](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
+- **Direkt:** [MailClient-0.2.3.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.3/MailClient-0.2.3.jar)
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`)
-- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.1.0.jar`
+- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.3.jar`
+- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.3` → `MailClient-0.2.3.jar`, seit M4-016).
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
 - Seit M4-013 enthält das Jar zusätzlich die **JavaFX-WebView-Natives (WebKit) für Linux**
   (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
@@ -86,15 +87,17 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
   HTML-Vorschau mit WebKit (JavaFX WebView, Fallback JEditorPane).**
   **M4-014 (28.12.2026): Sicherheitsprüfungen stufen automatisch hoch — ≥2 von 3 SPF/DKIM/DMARC
   nicht erfüllt = Spam (Score ≥65), 1 von 3 = Spamverdacht (≥30), Bestandsmails migriert
-  (Schema v7) — 384 Tests, 0 Fehler.**
+  (Schema v7).**
+  **M4-015/M4-016/M4-017 (28.12.2026): Spam-Score auch in der Minimalform; JAR-Version folgt dem
+  Release-Tag; ClamAV-Selbsttest (VERSION + EICAR) im Server-Dialog — 388 Tests, 0 Fehler.**
   Offen: Strato-Livetest, danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 384 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 388 JUnit-5-Tests
 gradle test       # nur Tests
-gradle :desktop:fatJar   # MailClient-0.1.0.jar — ein File, Start per java -jar (JDK 17+)
+gradle :desktop:fatJar   # MailClient-<Version>.jar — ein File, Start per java -jar (JDK 17+)
 ```
 
 Voraussetzung: JDK 17+ (entwickelt mit JDK 25 + Gradle 9.5; die CI baut mit Temurin 21).
@@ -159,7 +162,11 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
   - **M4-014:** **Sicherheitsprüfungen stufen Spam-Urteil hoch** — ≥2 von 3 SPF/DKIM/DMARC
     nicht erfüllt → Spam (Score-Untergrenze 65), 1 von 3 → Spamverdacht (30); fehlende
     Protokollangaben zählen nicht als Fehlschlag; Backfill für Bestandsmails (Schema v7).
-    Teststand: **384 JUnit-5-Tests, 0 Failures**.
+  - **M4-015/M4-016/M4-017:** Spam-Score steht auch in der Minimalkopfzeile (mit
+    Dark-Mode-Farben); JAR-Version wird aus dem Release-Tag abgeleitet (`MailClient-0.2.3.jar`);
+    **ClamAV-Anbindungstest** (VERSION + EICAR-INSTREAM muss `FOUND` liefern) als Button
+    „Testen“ im ClamAV-Server-Dialog und automatisch nach dem Speichern.
+    Teststand: **388 JUnit-5-Tests, 0 Failures**.
   - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 

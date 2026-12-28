@@ -138,12 +138,16 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
 ## 9. Lesekopf im Lesebereich (Entscheidung 28.12.2026)
 
 **Beschluss (Georg, 28.12.2026):** Der Lesebereich zeigt über dem Mailtext einen
-Lesekopf. Standard ist die **Minimalform**: nur Absender- und Empfänger-Adresse
-(E-Mail-Adressen, ohne Namen), z. B.
+Lesekopf. Standard ist die **Minimalform**: Absender- und Empfänger-Adresse
+(E-Mail-Adressen, ohne Namen) sowie seit M4-015 (Georg, 28.12.2026) der **Spam-Score
+kompakt** (`Spam: 45 % (Verdächtig)`, farbig nach Ampelstufe), z. B.
 
 ```
-Von: alice@example.com      An: bob@example.com        [Details]
+Von: alice@example.com   An: bob@example.com   Spam: 45 % (Verdächtig)   [Details]
 ```
+
+In der Detailansicht wandert der Spam-Score in die Detailzeile (mit Begründung) und
+wird oben ausgeblendet.
 
 Ein Umschalter **„Details" / „Weniger"** wechselt in die ausführliche Form. Die Wahl
 wird in `ui_settings` unter `reader.header.detailed` gespeichert (Standard: aus =

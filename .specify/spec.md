@@ -31,6 +31,7 @@ The target user is a privacy-conscious individual (1-3 email accounts) who wants
 - SPF/DKIM/DMARC header analysis and display
 - Local heuristic spam scoring (no cloud service)
 - Optional ClamAV integration for attachment virus scanning (live gegen echtes clamd verifiziert, 13.10.2026)
+- ClamAV-Anbindungstest: VERSION + EICAR-INSTREAM (muss FOUND liefern) im ClamAV-Dialog (M4-017)
 - Passwörter verschlüsselt at rest (AES-256-GCM + PBKDF2, Keyring-Datei mit Rechten 0600)
 - Papierkorb-Semantik: Löschen verschiebt in den Papierkorb, Wiederherstellen möglich, endgültiges
   Löschen (einzeln oder Papierkorb leeren) entfernt auch die Anhang-Dateien
