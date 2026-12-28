@@ -1069,11 +1069,22 @@ public final class MailFrame extends JFrame {
     private void openClamavDialog() {
         JTextField host = new JTextField(settings.get("clamav.host", ClamAvScanner.DEFAULT_HOST), 16);
         JTextField port = new JTextField(settings.get("clamav.port", String.valueOf(ClamAvScanner.DEFAULT_PORT)), 6);
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
-        panel.add(new JLabel(I18n.tr("clamav.host")));
-        panel.add(host);
-        panel.add(new JLabel(I18n.tr("clamav.port")));
-        panel.add(port);
+        JPanel panel = new JPanel(new BorderLayout(6, 6));
+        JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        fields.add(new JLabel(I18n.tr("clamav.host")));
+        fields.add(host);
+        fields.add(new JLabel(I18n.tr("clamav.port")));
+        fields.add(port);
+        // M4-017: Virenscanner-Test direkt im Dialog (VERSION + EICAR-Teststream).
+        JButton testBtn = new JButton(I18n.tr("clamav.test"));
+        JLabel testResult = new JLabel(" ");
+        testBtn.addActionListener(e -> {
+            testResult.setText(I18n.tr("clamav.test.running"));
+            runClamavSelfTest(host.getText(), port.getText(), testResult::setText);
+        });
+        fields.add(testBtn);
+        panel.add(fields, BorderLayout.CENTER);
+        panel.add(testResult, BorderLayout.SOUTH);
         if (JOptionPane.showConfirmDialog(this, panel, I18n.tr("clamav.title"),
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
             return;
@@ -1089,19 +1100,42 @@ public final class MailFrame extends JFrame {
         settings.put("clamav.host", h);
         settings.put("clamav.port", String.valueOf(p));
         final int fp = p;
-        new SwingWorker<String, Void>() {
-            @Override protected String doInBackground() throws Exception {
-                try (ClamdClient c = new ClamdClient(h, fp)) {
-                    return c.version();
-                }
+        // Nach dem Speichern: Anbindungstest inkl. EICAR (statt nur VERSION).
+        runClamavSelfTest(h, String.valueOf(fp), statusLeft::setText);
+    }
+
+    /**
+     * M4-017: prueft im Hintergrund, ob clamd erreichbar ist und den EICAR-Teststream
+     * als FOUND meldet (Engine + Signaturen + Protokoll). Ergebnis geht an sink.
+     */
+    private void runClamavSelfTest(String hostText, String portText, java.util.function.Consumer<String> sink) {
+        final String h = hostText == null || hostText.isBlank()
+                ? ClamAvScanner.DEFAULT_HOST : hostText.trim();
+        int p;
+        try {
+            p = Integer.parseInt(portText == null ? "" : portText.trim());
+            if (p <= 0 || p > 65535) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            p = ClamAvScanner.DEFAULT_PORT;
+        }
+        final int fp = p;
+        new SwingWorker<ClamAvScanner.SelfTest, Void>() {
+            @Override protected ClamAvScanner.SelfTest doInBackground() {
+                return ClamAvScanner.selfTest(h, fp);
             }
             @Override protected void done() {
                 try {
-                    String v = get();
-                    statusLeft.setText(I18n.tr("clamav.ping.ok", v == null ? "?" : v));
+                    ClamAvScanner.SelfTest r = get();
+                    if (r.ok()) {
+                        sink.accept(I18n.tr("clamav.test.ok",
+                                r.version() == null ? "?" : r.version(),
+                                r.signature() == null ? "?" : r.signature()));
+                    } else {
+                        sink.accept(I18n.tr("clamav.test.fail", r.response() == null ? "?" : r.response()));
+                    }
                 } catch (Exception e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    statusLeft.setText(I18n.tr("clamav.ping.fail", String.valueOf(cause.getMessage())));
+                    sink.accept(I18n.tr("clamav.test.fail", String.valueOf(cause.getMessage())));
                 }
             }
         }.execute();

@@ -20,10 +20,13 @@ jobs:
         run: ./gradlew --no-daemon build
       - name: Fat-Jar bauen
         run: ./gradlew --no-daemon :desktop:fatJar
+        env:
+          # Tag-Name (vX.Y.Z) wandert in den JAR-Dateinamen; auf main gilt die Projektversion.
+          APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: MailClient-jar
-          path: desktop/build/libs/MailClient-0.1.0.jar
+          path: desktop/build/libs/MailClient-*.jar
 
   release:
     needs: build
@@ -37,5 +40,5 @@ jobs:
           name: MailClient-jar
       - uses: softprops/action-gh-release@v2
         with:
-          files: MailClient-0.1.0.jar
+          files: MailClient-*.jar
           generate_release_notes: true

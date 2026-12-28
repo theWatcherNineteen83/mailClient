@@ -33,6 +33,8 @@ public final class MailHeaderView {
     private final JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
     private final JLabel fromLabel = new JLabel();
     private final JLabel toLabel = new JLabel();
+    /** M4-015: Spam-Score kompakt auch in der Minimalform. */
+    private final JLabel spamLabel = new JLabel();
     private final JButton toggle = new JButton();
     private final JPanel detail = new JPanel(new GridBagLayout());
     private final List<String> detailTexts = new ArrayList<>();
@@ -54,6 +56,8 @@ public final class MailHeaderView {
 
         fromLabel.setFont(fromLabel.getFont().deriveFont(Font.PLAIN, 11f));
         toLabel.setFont(toLabel.getFont().deriveFont(Font.PLAIN, 11f));
+        spamLabel.setFont(spamLabel.getFont().deriveFont(Font.BOLD, 11f));
+        spamLabel.setToolTipText(I18n.tr("col.spam.tip"));
         left.add(fromLabel);
         left.add(toLabel);
         compact.add(left, BorderLayout.CENTER);
@@ -66,12 +70,15 @@ public final class MailHeaderView {
         toggle.addActionListener(e -> setDetailed(!detailed));
         JPanel toggleWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         toggleWrap.setOpaque(false);
+        // M4-015: Spam-Score kompakt rechts neben dem Umschalter (eigene Zone, wird nicht weggeschoben)
+        toggleWrap.add(spamLabel);
         toggleWrap.add(toggle);
         compact.add(toggleWrap, BorderLayout.EAST);
 
         root.add(compact, BorderLayout.NORTH);
         root.add(detail, BorderLayout.CENTER);
         detail.setVisible(detailed);
+        spamLabel.setVisible(!detailed);
         updateToggle();
         applyTheme();
     }
@@ -90,6 +97,7 @@ public final class MailHeaderView {
         this.detailed = on;
         settings.put(SETTING_DETAILED, String.valueOf(on));
         applyTheme();
+        spamLabel.setVisible(!detailed);
         rebuildDetail();
         detail.setVisible(detailed);
         updateToggle();
@@ -104,6 +112,9 @@ public final class MailHeaderView {
         applyTheme();
         fromLabel.setText(I18n.tr("header.from") + ": " + orDash(m.fromAddr()));
         toLabel.setText(I18n.tr("header.to") + ": " + orDash(m.toAddrs()));
+        spamLabel.setText(I18n.tr("spam.compact", m.spamScore(), I18n.tr(levelKey(m.spamScore()))));
+        spamLabel.setForeground(spamColor(m.spamScore()));
+        spamLabel.setVisible(!detailed);
         rebuildDetail();
         detail.setVisible(detailed);
         updateToggle();
@@ -116,6 +127,7 @@ public final class MailHeaderView {
         current = null;
         fromLabel.setText("");
         toLabel.setText("");
+        spamLabel.setText("");
         detail.removeAll();
         detailTexts.clear();
         detail.setVisible(false);
@@ -138,6 +150,14 @@ public final class MailHeaderView {
 
     String toText() {
         return toLabel.getText();
+    }
+
+    String compactSpamText() {
+        return spamLabel.getText();
+    }
+
+    boolean compactSpamVisible() {
+        return spamLabel.isVisible();
     }
 
     /** Nur fuer Tests: ist die Detailansicht sichtbar? */
@@ -208,10 +228,12 @@ public final class MailHeaderView {
     }
 
     /** Spam-Score + Ampelstufe + Regel-Begruendung (M4-012). */
+    private static String levelKey(int score) {
+        return score < 30 ? "spam.level.low" : score < 60 ? "spam.level.mid" : "spam.level.high";
+    }
+
     private static String spamText(StoredMessage m) {
-        String levelKey = m.spamScore() < 30 ? "spam.level.low"
-                : m.spamScore() < 60 ? "spam.level.mid" : "spam.level.high";
-        String base = m.spamScore() + " / 100 (" + I18n.tr(levelKey) + ")";
+        String base = m.spamScore() + " / 100 (" + I18n.tr(levelKey(m.spamScore())) + ")";
         Map<String, Integer> reasons = MessageScoring.parseReasons(m.spamReasons());
         if (!reasons.isEmpty()) {
             StringBuilder sb = new StringBuilder(base);
@@ -228,8 +250,11 @@ public final class MailHeaderView {
     }
 
     private static Color spamColor(int score) {
-        return score >= 60 ? new Color(0xC62828)
-                : score >= 30 ? new Color(0xB4650A) : new Color(0x2E7D32);
+        // M4-015: im dunklen Schema helle Töne, sonst sind Grün/Orange auf #2E343C unlesbar.
+        boolean dark = Theme.isDark();
+        if (score >= 60) return new Color(dark ? 0xEF5350 : 0xC62828);
+        if (score >= 30) return new Color(dark ? 0xFFB74D : 0xB4650A);
+        return new Color(dark ? 0x81C784 : 0x2E7D32);
     }
 
     private static String formatDate(Instant date) {

@@ -45,6 +45,9 @@ class MailHeaderViewTest {
         assertFalse(v.detailsVisible(), "Detailbereich ist in der Minimalform ausgeblendet");
         assertEquals("Von: alice@example.com", v.fromText());
         assertEquals("An: bob@example.com", v.toText());
+        // M4-015: Spam-Score ist auch ohne Details sichtbar
+        assertTrue(v.compactSpamVisible());
+        assertEquals("Spam: 45 % (Verdächtig)", v.compactSpamText());
     }
 
     @Test
@@ -55,6 +58,7 @@ class MailHeaderViewTest {
 
         assertTrue(v.isDetailed());
         assertTrue(v.detailsVisible());
+        assertFalse(v.compactSpamVisible(), "in der Detailansicht steht der Score in der Detailzeile");
         String all = String.join("\n", v.detailTexts());
         assertTrue(all.contains("Betreff: Hallo Welt"), all);
         assertTrue(all.contains("Cc: carol@example.com"), all);

@@ -66,6 +66,37 @@ public final class ClamAvScanner {
         }
     }
 
+    /**
+     * M4-017 (28.12.2026): Standard-EICAR-Teststring (68 Bytes, unschaedlich) —
+     * dient nur dem Installations-/Anbindungstest des Scanners.
+     */
+    public static final String EICAR_TEST_STRING =
+            "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+
+    /** Ergebnis des ClamAV-Anbindungstests (VERSION + EICAR-Scan). */
+    public record SelfTest(boolean ok, String version, String response, String signature) { }
+
+    /**
+     * Prueft, ob clamd installiert und korrekt angebunden ist: VERSION muss
+     * antworten und der EICAR-Teststream muss "FOUND" liefern. Unschaedlich,
+     * wirft nie. Blockierendes Netzwerk-IO — nur im Worker-Thread aufrufen.
+     */
+    public static SelfTest selfTest(String host, int port) {
+        String h = host == null || host.isBlank() ? DEFAULT_HOST : host.trim();
+        int p = port > 0 ? port : DEFAULT_PORT;
+        String version = null;
+        try (ClamdClient client = new ClamdClient(h, p)) {
+            version = client.version();
+            String response = client.streamScan(
+                    new ByteArrayInputStream(EICAR_TEST_STRING.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+            boolean found = response != null && response.endsWith("FOUND");
+            return new SelfTest(found, version, response, found ? signatureOf(response) : null);
+        } catch (IOException e) {
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return new SelfTest(false, version, msg, null);
+        }
+    }
+
     /** "stream: Eicar-Test-Signature FOUND" -> "Eicar-Test-Signature". */
     static String signatureOf(String response) {
         String s = response.substring(0, response.length() - "FOUND".length()).trim();

@@ -38,7 +38,9 @@ application {
 tasks.register('fatJar', Jar) {
     group = 'distribution'
     archiveBaseName = 'MailClient'
-    archiveVersion = '0.1.0'
+    // M4-016: JAR-Version folgt dem Release-Tag (CI: APP_VERSION aus vX.Y.Z),
+    // lokal gilt die Projektversion aus dem Root-Build.
+    archiveVersion = (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     // Explizite Task-Abhängigkeit: runtimeClasspath enthält Projekt-Jars (core/storage/protocol),
     // sonst validiert Gradle bei `build fatJar` in einem Lauf eine implizite Abhängigkeit weg.
