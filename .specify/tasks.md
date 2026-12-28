@@ -65,6 +65,8 @@
 | M4-012 | Lesekopf im Lesebereich: Minimalform (nur Absender-/Empfänger-Adresse) ↔ Detailform (Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC, Spam-Score + Regel-Begründung); Umschalter persistiert (reader.header.detailed) | ✅ FERTIG 28.12.2026: Schema **v6** (`messages.spam_reasons`, Migration v5→v6); `SpamHeuristicScorer.explain()` + `MessageScoring.explain/encode/parse` liefern Regeln→Punkte; `MailSyncService` speichert die Begründung, `StoredMessage` neu mit `ccAddrs`/`spamReasons`; `MailHeaderView` (Minimalform nur Absender-/Empfänger-Adresse; „Details“/„Weniger“ zeigt Von/An/Cc, Betreff, Datum, Message-ID, In-Reply-To, SPF/DKIM/DMARC, Spam-Score mit Ampelstufe + Regel-Begründung; Alt-Mails ohne Begründung mit Hinweis); Zustand in `ui_settings` `reader.header.detailed`; i18n de+en. Tests: SpamExplanationTest (5), MailHeaderViewTest (5), SpamReasonsStorageTest (2 inkl. v5-Migration), ReaderViewTest +1. 375 Tests grün. Commit 8b69dfc. | Prometheus |
 | M4-013 | HTML-Vorschau mit echter Browser-Engine: JavaFX WebView (WebKit) via JFXPanel, JS aus, Links inaktiv, Sanitizer vorgelagert, Inline-Bilder als data:-URI; automatischer Fallback JEditorPane | ✅ FERTIG 28.12.2026: `PreviewPane`-Abstraktion + `FxHtmlPane` (JavaFX WebView 21.0.13: JavaScript aus, Links per CSS `pointer-events:none`, `loadContent` nur mit sanitisiertem HTML ohne Basis-URL, Inline-Bilder als `data:`-URI, Theme-CSS hell/dunkel) + `SwingHtmlPane` (bisheriges JEditorPane) + `HtmlPreviewPanes.create` mit automatischem Fallback und `-Dmailclient.preview.engine=swing`; `HtmlSanitizer` erweitert um **gefilterte Inline-Styles** (Eigenschaften-Whitelist, kein `url()`/`expression`/`javascript`/`behavior`/`@import`), Struktur-Tags (h1–h6, blockquote, pre, …) und Tabellen-Attribute (colspan/rowspan/align/bgcolor/border/cellpadding/cellspacing validiert); `<style>`-Blöcke und `<script>` bleiben entfernt. `ReaderView.component()` liefert Lesekopf+Badge+Vorschau. Live-Probe unter xvfb: `WEB=true`, gerenderte Tabelle/Blockquote/Farben + Details per OCR bestätigt. Fat-Jar 71,8 MB (Linux-WebKit-Natives); 375 Tests grün. Commit 8b69dfc. | Prometheus |
 
+| M4-014 | Spam-Einstufung nach Sicherheitsprüfungen (Georg 28.12.2026): ≥2 von 3 SPF/DKIM/DMARC nicht erfüllt → Spam, 1 von 3 → Spamverdacht | ✅ FERTIG 28.12.2026: `SecurityBadge.failedChecks()` (zählt nur gemeldete, nicht bestandene Prüfungen; fehlende Protokolle = unbekannt, kein Fehlschlag) + `AuthenticationResultsParser.summarizeHeader()`; `MessageScoring.explain()` hebt den Score auf mindestens **65** (Spam, >60-Schwelle) bei ≥2 Fehlern bzw. **30** (Spamverdacht) bei 1 Fehler an und schreibt `auth_checks_<n>=delta` in die Begründung; Schema **v7** mit einmaligem Backfill für Bestandsmails (auth_* vorhanden, Score unter Schwelle; bestehende Begründungen werden ergänzt). i18n de/en. Tests: AuthSpamRuleTest (8), SpamReasonsStorageTest +1 (v6→v7-Backfill mit 5 Fällen). 384 Tests grün. | Prometheus |
+
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
 Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
@@ -108,6 +110,10 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 **Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
+
+**Abnahme M4-014 (28.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build` →
+BUILD SUCCESSFUL, **384 Tests, 0 Fehler** (core 178, protocol 31, storage 87, desktop 88;
++9 Tests, Schema v7).
 
 **Abnahme M4-012 + M4-013 (28.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **375 Tests, 0 Fehler** (core 170, protocol 31, storage 86, desktop 88;

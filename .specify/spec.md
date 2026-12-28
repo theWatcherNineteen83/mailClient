@@ -36,6 +36,7 @@ The target user is a privacy-conscious individual (1-3 email accounts) who wants
   Löschen (einzeln oder Papierkorb leeren) entfernt auch die Anhang-Dateien
 - Browser-Vorschau mit restriktiver Content-Security-Policy (keine entfernten Inhalte, kein Tracking)
 
+- Spam-Einstufung nach Sicherheitsprüfungen: ≥2 von 3 SPF/DKIM/DMARC nicht erfüllt → Spam (Score ≥65), 1 von 3 → Spamverdacht (Score ≥30)
 - Lesekopf im Lesebereich: Minimalform (nur Absender- und Empfänger-Adresse) mit
   Umschalter auf Detailform (Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC,
   Spam-Score mit Regel-Begründung)

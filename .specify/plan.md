@@ -142,6 +142,15 @@ mailclient/
 - Details include the spam filter result including the triggered rules; reasons are stored
   at sync time in schema v6 (`messages.spam_reasons`)
 
+### 9. Auth-gesteuerte Spam-Einstufung (M4-014, 28.12.2026)
+- SPF/DKIM/DMARC results override the heuristic: >=2 of 3 reported checks not passed
+  -> minimum score 65 (Spam, >60 threshold); 1 of 3 -> minimum 30 (Spam suspicion)
+- Only reported (non-null) protocols count; missing protocols are unknown, not failures;
+  no auth data at all -> no escalation (existing missing_auth heuristic stays)
+- Enforced centrally in `MessageScoring.explain()` (sync, mbox import); existing rows are
+  backfilled once by the schema v7 migration; reasons get an `auth_checks_<n>` entry
+
+
 ## Quality Gates
 
 Every module must pass these stages before being considered complete:

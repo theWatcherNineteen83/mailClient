@@ -38,7 +38,7 @@ Der Start loggt den benutzten Ordner. Inhalt: `mail.sqlite`, `attachments/`, `ke
 | `de.metis.mail.storage` | `MboxSplitter`, `SearchQueryBuilder` | mbox → EML; sichere SQL-Suchklauseln (Platzhalter, ESCAPE) |
 | `de.metis.mail.module` | `ClamdClient` | ClamAV TCP-Client (PING/VERSION/INSTREAM, 4-Byte-Längenpräfix) |
 | `de.metis.mail.protocol` | `ImapMailClient`, `Pop3MailClient`, `SmtpMailClient`, `MailClientConfig`, `MessageConverter` | IMAP/POP3/SMTP via Jakarta Mail |
-| `de.metis.mail.db` | `MailStore`, `StoredMessage`, `SyncItem`, `SyncService` | SQLite (Schema v6: accounts/folders/messages/attachments + auth_spf/dkim/dmarc + content_id + spam_reasons), Suche (FTS5), Papierkorb, Sync |
+| `de.metis.mail.db` | `MailStore`, `StoredMessage`, `SyncItem`, `SyncService` | SQLite (Schema v7: accounts/folders/messages/attachments + auth_spf/dkim/dmarc + content_id + spam_reasons), Suche (FTS5), Papierkorb, Sync |
 | `de.metis.mail.sync`, `...threading` | `MailSyncService`, `MessageThreader` | Sync-Pipeline, JWZ-Threading |
 | `de.metis.mail.desktop` | `MailDesktopApp`, `MailFrame`, `AccountDialog`, `ComposeDialog`, `AppPaths`, `PreviewExport`, `Theme`, `UiSettings`, `LayoutPreset`, `I18n`, `DemoData`, `MenuBarAssembler`, `LayoutAssembler`, `ReaderView`, `AttachmentBar`, `ToolBarAssembler`, `MailHeaderView`, `FxHtmlPane`, `PreviewPane` | Swing-Shell (M4): Konten-CRUD, Sync, Papierkorb, Suche, Sicherheits-Ampel, Vorschau, Design/Layouts, DE/EN |
 
@@ -83,13 +83,16 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
   **Phase 5c (26.12.2026): ClamAV-Verdrahtung (opt-in), FTS5-Volltextsuche (Schema v5),
   mbox-Import-UI umgesetzt.**
   **M4-012/M4-013 (28.12.2026): Lesekopf (Minimalform ↔ Details inkl. Spam-Begründung) und
-  HTML-Vorschau mit WebKit (JavaFX WebView, Fallback JEditorPane) — 375 Tests, 0 Fehler.**
+  HTML-Vorschau mit WebKit (JavaFX WebView, Fallback JEditorPane).**
+  **M4-014 (28.12.2026): Sicherheitsprüfungen stufen automatisch hoch — ≥2 von 3 SPF/DKIM/DMARC
+  nicht erfüllt = Spam (Score ≥65), 1 von 3 = Spamverdacht (≥30), Bestandsmails migriert
+  (Schema v7) — 384 Tests, 0 Fehler.**
   Offen: Strato-Livetest, danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 375 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 384 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-0.1.0.jar — ein File, Start per java -jar (JDK 17+)
 ```
@@ -153,7 +156,10 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     (Schema v6 `spam_reasons`); **HTML-Vorschau mit JavaFX WebView (WebKit)** statt JEditorPane,
     JavaScript aus, Links inaktiv, entfernte Bilder weiter standardmäßig blockiert; sanitiser
     erlaubt jetzt **gefilterte Inline-Styles** und Struktur-Tags (h1–h6, blockquote, Tabellen-Attribute);
-    Teststand: **375 JUnit-5-Tests, 0 Failures**.
+  - **M4-014:** **Sicherheitsprüfungen stufen Spam-Urteil hoch** — ≥2 von 3 SPF/DKIM/DMARC
+    nicht erfüllt → Spam (Score-Untergrenze 65), 1 von 3 → Spamverdacht (30); fehlende
+    Protokollangaben zählen nicht als Fehlschlag; Backfill für Bestandsmails (Schema v7).
+    Teststand: **384 JUnit-5-Tests, 0 Failures**.
   - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 

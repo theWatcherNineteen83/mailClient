@@ -163,6 +163,15 @@ Minimalform, damit der Leser ruhig bleibt).
 
 Die bestehende Sicherheits-Ampel (Badge) bleibt zusätzlich im Kopf sichtbar.
 
+**Vorrang der Sicherheitsprüfungen (M4-014, Georg 28.12.2026):** Sind bei SPF/DKIM/DMARC
+mindestens **2 von 3** gemeldeten Prüfungen nicht erfüllt (Status ≠ `pass`), ist die Mail
+mindestens als **Spam** einzustufen (Score-Untergrenze **65**, also über der 60er-Schwelle,
+rot). Bei **1 von 3** nicht erfüllten Prüfungen mindestens **Spamverdacht** (Untergrenze
+**30**, orange). Nicht im `Authentication-Results`-Header genannte Protokolle gelten als
+unbekannt und nicht als Fehlschlag; ohne jeden Prüfwert keine Hochstufung. Die Anhebung
+erscheint in der Begründung als `auth_checks_<n>` („2 von 3 Sicherheitsprüfungen nicht
+erfüllt +N") und wird bei Bestandsmails beim Upgrade auf Schema v7 einmalig nachgezogen.
+
 **Nicht Teil davon:** Roh-Header (Received, List-Unsubscribe …). Dafür werden
 weiterhin keine vollständigen Header gespeichert (vgl. CLAUDE.md Falle 1); ein
 späterer Roh-Header-Dialog wäre ein eigenes Feature.

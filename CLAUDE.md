@@ -30,13 +30,14 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Evidenz nachziehen,
 README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 (F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827).
-**M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (375 Tests,
-Commit 8b69dfc). Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
+**M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (Commit 8b69dfc).
+**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 384 Tests).
+Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
 Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
-verdrahtet. M4-012/M4-013 sind seit 28.12.2026 fertig (375 Tests grün). Verbleibende Fakten
+verdrahtet. M4-012/M4-013/M4-014 sind seit 28.12.2026 fertig (384 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -124,7 +125,15 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
 20. **`ReaderView.component()`** (nicht mehr `scrollPane()`) liefert Lesekopf (`MailHeaderView`)
     + Badge + Vorschau; `AttachmentBar.wrap` nimmt `JComponent`. Umschalter-Zustand:
     `ui_settings` Key `reader.header.detailed` (Default false = Minimalform).
-21. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
+21. **Auth-Spam-Regel (M4-014):** `MessageScoring.explain()` hebt den Score nach
+    `SecurityBadge.failedChecks(auth_spf,dmarc)` an: ≥2 gemeldete, nicht bestandene
+    Prüfungen → Untergrenze 65 (Spam), 1 → 30 (Spamverdacht). Nicht im
+    `Authentication-Results`-Header genannte Protokolle zählen **nicht** als Fehlschlag;
+    ohne Prüfwerte keine Hochstufung. Bestandsdaten werden beim Upgrade auf Schema **v7**
+    in `MailStore.backfillAuthSpamPolicy()` einmalig angehoben. Wer die Schwellen ändert:
+    `MessageScoring.AUTH_SPAM_SCORE`/`AUTH_SUSPECT_SCORE`; die Liste färbt >60 rot/≥30 orange
+    (SpamPercentRenderer), der Lesekopf <30/<60.
+22. **`ServerSocket.close()` weckt blockiertes `accept()` nicht zuverlässig** (JDK-abhängig,
     lokal JDK 25 vs. CI Temurin 21): Der Mock-Listener kann nach close() weiter
     Antworten liefern. „Unerreichbarer Server“-Tests deshalb mit einem Port bauen,
     der NIE einen Listener hatte (Probe-`ServerSocket(0)` ohne Accept-Thread binden,
