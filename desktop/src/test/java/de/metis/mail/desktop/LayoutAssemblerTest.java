@@ -9,7 +9,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * R-017 (Review C8): Die Layout-Platzierung liegt in LayoutAssembler.
- * R-008-Regression: JEDES Layout enthaelt den Lesebereich (Gmail hatte frueher keinen).
+ * R-008-Regression: JEDES Layout enthaelt den Lesebereich.
+ * M4-022: nur noch DEFAULT und COMPACT (ehem. FOXMAIL); alte Presets fallen auf DEFAULT.
  */
 class LayoutAssemblerTest {
 
@@ -39,18 +40,8 @@ class LayoutAssemblerTest {
     }
 
     @Test
-    void outlookHasOnlyTheVerticalSplit() {
-        JPanel center = new JPanel(new BorderLayout());
-        LayoutAssembler.Splits s = assemble(center, LayoutPreset.OUTLOOK, new JPanel());
-        assertNotNull(s.a());
-        assertNull(s.b());
-        assertEquals(JSplitPane.VERTICAL_SPLIT, s.a().getOrientation());
-    }
-
-    @Test
-    void otherLayoutsHaveTwoSplits() {
+    void everyLayoutHasTwoSplits() {
         for (LayoutPreset preset : LayoutPreset.values()) {
-            if (preset == LayoutPreset.OUTLOOK) continue;
             JPanel center = new JPanel(new BorderLayout());
             LayoutAssembler.Splits s = assemble(center, preset, new JPanel());
             assertNotNull(s.a(), preset + ": innerer Split fehlt");
@@ -60,14 +51,23 @@ class LayoutAssemblerTest {
 
     @Test
     void rebuildAfterRemoveAllDoesNotStack() {
-        // MailFrame ruft applyLayout bei jedem Layout-/Sprach-/Theme-Wechsel:
-        // removeAll + assemble darf keine Komponenten verdoppeln.
         JPanel center = new JPanel(new BorderLayout());
         JPanel readerHost = new JPanel();
         assemble(center, LayoutPreset.DEFAULT, readerHost);
         center.removeAll();
-        assemble(center, LayoutPreset.GMAIL, readerHost);
+        assemble(center, LayoutPreset.COMPACT, readerHost);
         assertEquals(1, center.getComponentCount());
         assertTrue(contains(center, readerHost));
+    }
+
+    @Test
+    void legacyLayoutNamesMapToCompactOrDefault() {
+        assertEquals(LayoutPreset.COMPACT, LayoutPreset.fromString("FOXMAIL"),
+                "alter Name Foxmail wird auf Kompakt abgebildet");
+        assertEquals(LayoutPreset.COMPACT, LayoutPreset.fromString("compact"));
+        assertEquals(LayoutPreset.DEFAULT, LayoutPreset.fromString("THUNDERBIRD"));
+        assertEquals(LayoutPreset.DEFAULT, LayoutPreset.fromString("OUTLOOK"));
+        assertEquals(LayoutPreset.DEFAULT, LayoutPreset.fromString("GMAIL"));
+        assertEquals(LayoutPreset.DEFAULT, LayoutPreset.fromString(""));
     }
 }

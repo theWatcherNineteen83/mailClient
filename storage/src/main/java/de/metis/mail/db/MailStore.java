@@ -890,6 +890,25 @@ public class MailStore implements AutoCloseable {
         public boolean onDisk() { return path != null; }
     }
 
+    /** M4-021: Anhang mit Nachrichtenbezug (fuer den Komplett-Virenscan). */
+    public record AttachmentRef(long messageId, String subject, StoredAttachment attachment) { }
+
+    /** M4-021: alle Anhaenge aller Nachrichten. */
+    public synchronized List<AttachmentRef> listAllAttachments() throws SQLException {
+        List<AttachmentRef> out = new ArrayList<>();
+        String sql = "SELECT m.id AS msg_id, m.subject AS subject, a.id, a.filename, a.mime_type, a.size, a.path, a.content_id"
+                + " FROM attachments a JOIN messages m ON m.id = a.message_pk ORDER BY m.id, a.id";
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                out.add(new AttachmentRef(rs.getLong("msg_id"), rs.getString("subject"),
+                        new StoredAttachment(rs.getLong("id"), rs.getString("filename"),
+                                rs.getString("mime_type"), rs.getLong("size"), rs.getString("path"),
+                                rs.getString("content_id"))));
+            }
+        }
+        return out;
+    }
+
     private List<String> attachmentPaths(long messageId) throws SQLException {
         List<String> files = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
@@ -1105,10 +1124,12 @@ public class MailStore implements AutoCloseable {
 
     /** R-014 (C2): EINE Spaltenliste fuer alle Message-SELECTs (mapRow liest per Name). */
     private static final String MESSAGE_COLS_M =
-            "m.id, m.folder_id, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.from_name, m.to_addrs, m.cc_addrs, m.subject, m.sent_date, m.preview, m.spam_score, m.spam_reasons, m.unseen, m.flagged, m.deleted, m.thread_id";
+            "m.id, m.folder_id, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.from_name, m.to_addrs, m.cc_addrs, m.subject, m.sent_date, m.preview, m.spam_score, m.spam_reasons, m.unseen, m.flagged, m.deleted, m.thread_id, "
+            + "(EXISTS(SELECT 1 FROM attachments a WHERE a.message_pk = m.id)) AS has_attachment";
 
     private static final String MESSAGE_COLS =
-            "id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs, cc_addrs, subject, sent_date, preview, spam_score, spam_reasons, unseen, flagged, deleted, thread_id";
+            "id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs, cc_addrs, subject, sent_date, preview, spam_score, spam_reasons, unseen, flagged, deleted, thread_id, "
+            + "(EXISTS(SELECT 1 FROM attachments a WHERE a.message_pk = messages.id)) AS has_attachment";
 
     private StoredMessage mapRow(ResultSet rs) throws SQLException {
         long sentMillis = rs.getLong("sent_date");
@@ -1131,7 +1152,8 @@ public class MailStore implements AutoCloseable {
                 rs.getInt("unseen") == 1,
                 rs.getInt("flagged") == 1,
                 rs.getInt("deleted") == 1,
-                rs.wasNull() ? null : tid);
+                rs.wasNull() ? null : tid,
+                rs.getInt("has_attachment") == 1);
     }
 
     @Override

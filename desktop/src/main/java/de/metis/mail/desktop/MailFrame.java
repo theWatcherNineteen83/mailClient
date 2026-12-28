@@ -140,6 +140,9 @@ public final class MailFrame extends JFrame {
         }
         applyLayout();
         updateStatus();
+        // M4-019: gespeicherte Schriftgroesse anwenden (gestern gesetztes ui.fontScale).
+        UiFontScale.apply(this);
+        UiFontScale.applyDefaults();
         scheduleStartupUpdateCheck();
     }
 
@@ -215,7 +218,8 @@ public final class MailFrame extends JFrame {
                         this::switchLayout, this::switchLanguage, this::switchTheme,
                         this::switchLookFeel, this::switchPreviewMode, this::setGroupedThreads,
                         this::importMbox, this::openClamavDialog, this::setClamavEnabled,
-                        this::checkForUpdates)));
+                        this::checkForUpdates, this::scanAllMessagesForViruses,
+                        this::changeFontScale)));
     }
 
     private void showAbout() {
@@ -253,7 +257,7 @@ public final class MailFrame extends JFrame {
         JComponent readerComponent = readerView.component();
         readerHost = attachmentBar.wrap(readerComponent);
 
-        boolean previewMode = layout == LayoutPreset.FOXMAIL;
+        boolean previewMode = layout == LayoutPreset.COMPACT;
         messageTable.setRowHeight(previewMode ? 46 : 20);
         messageTable.setShowGrid(false);
         messageTable.setIntercellSpacing(new Dimension(0, 0));
@@ -272,6 +276,18 @@ public final class MailFrame extends JFrame {
         statusRight.setForeground(Theme.textSoft());
         messageTable.getColumnModel().getColumn(4).setCellRenderer(new SpamPercentRenderer());
         messageTable.getColumnModel().getColumn(4).setPreferredWidth(64);
+        // M4-020: Anhang-Spalte (📎) in der Uebersichtstabelle.
+        messageTable.getColumnModel().getColumn(5).setPreferredWidth(28);
+        messageTable.getColumnModel().getColumn(5).setMaxWidth(34);
+        messageTable.getColumnModel().getColumn(5).setCellRenderer(new javax.swing.table.DefaultTableCellRenderer() {
+            @Override public java.awt.Component getTableCellRendererComponent(javax.swing.JTable t, Object v,
+                    boolean sel, boolean focus, int row, int col) {
+                super.getTableCellRendererComponent(t, v, sel, focus, row, col);
+                setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+                setToolTipText((v != null && !String.valueOf(v).isEmpty()) ? I18n.tr("attach.present") : null);
+                return this;
+            }
+        });
         messageTable.getTableHeader().setToolTipText(I18n.tr("col.spam.tip"));
         tableModel.setShowPreview(previewMode);
 
@@ -1147,6 +1163,107 @@ public final class MailFrame extends JFrame {
         }.execute();
     }
 
+
+
+
+    // ---------- M4-019: globale Schriftgroesse ----------
+
+    /** + / - in der Menueleiste: skaliert die ganze Anwendung inkl. Vorschau. */
+    private void changeFontScale(int delta) {
+        int next = UiFontScale.clamp(UiFontScale.percent() + delta);
+        if (next == UiFontScale.percent()) return;
+        UiFontScale.setPercent(next);
+        settings.put("ui.fontScale", String.valueOf(next));
+        buildMenus();
+        UiFontScale.apply(this);
+        UiFontScale.applyDefaults();
+        applyLayout();
+        int row = messageTable.getSelectedRow();
+        if (row >= 0) onMessageSelected();
+        revalidate();
+        repaint();
+    }
+
+    // ---------- M4-021: Komplett-Virenscan aller Nachrichten ----------
+
+    private boolean virusScanAllRunning;
+
+    /** Menue Datei -> Alle Nachrichten auf Viren scannen: prueft alle Anhaenge via ClamAV. */
+    private void scanAllMessagesForViruses() {
+        if (virusScanAllRunning) {
+            statusLeft.setText(I18n.tr("clamav.scanall.busy"));
+            return;
+        }
+        if (!clamavOn) {
+            statusLeft.setText(I18n.tr("clamav.scanall.off"));
+            JOptionPane.showMessageDialog(this, I18n.tr("clamav.scanall.off"),
+                    I18n.tr("clamav.scanall.title"), JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        virusScanAllRunning = true;
+        statusLeft.setText(I18n.tr("clamav.scanall.running"));
+        new SwingWorker<VirusScanSummary, Integer>() {
+            @Override protected VirusScanSummary doInBackground() throws Exception {
+                List<MailStore.AttachmentRef> refs = store.listAllAttachments();
+                ClamAvScanner scanner = clamavScanner();
+                int clean = 0, infected = 0, unavailable = 0, i = 0;
+                List<String> bad = new ArrayList<>();
+                for (MailStore.AttachmentRef ref : refs) {
+                    i++;
+                    byte[] data;
+                    try {
+                        data = store.readAttachment(ref.attachment());
+                    } catch (Exception ex) {
+                        data = null;
+                    }
+                    ClamAvScanner.Result r = data == null
+                            ? new ClamAvScanner.Result(ClamAvScanner.Status.UNAVAILABLE, "Datei fehlt")
+                            : scanner.scan(data);
+                    switch (r.status()) {
+                        case CLEAN -> clean++;
+                        case INFECTED -> {
+                            infected++;
+                            bad.add(ref.subject() + " — " + ref.attachment().fileName() + ": " + r.detail());
+                        }
+                        case UNAVAILABLE -> unavailable++;
+                        default -> { }
+                    }
+                    if (i % 5 == 0) publish(i);
+                }
+                return new VirusScanSummary(refs.size(), clean, infected, unavailable, bad);
+            }
+            @Override protected void process(java.util.List<Integer> chunks) {
+                statusLeft.setText(I18n.tr("clamav.scanall.running.n", chunks.get(chunks.size() - 1)));
+            }
+            @Override protected void done() {
+                virusScanAllRunning = false;
+                try {
+                    VirusScanSummary s = get();
+                    if (s.total() == 0) {
+                        statusLeft.setText(I18n.tr("clamav.scanall.none"));
+                        JOptionPane.showMessageDialog(MailFrame.this, I18n.tr("clamav.scanall.none"),
+                                I18n.tr("clamav.scanall.title"), JOptionPane.INFORMATION_MESSAGE);
+                        return;
+                    }
+                    String summary = I18n.tr("clamav.scanall.result",
+                            s.total(), s.clean(), s.infected(), s.unavailable());
+                    statusLeft.setText(summary);
+                    StringBuilder sb = new StringBuilder(summary);
+                    for (String b : s.infectedItems()) sb.append("\n• ").append(b);
+                    JOptionPane.showMessageDialog(MailFrame.this, sb.toString(),
+                            I18n.tr("clamav.scanall.title"),
+                            s.infected() > 0 ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    statusLeft.setText(I18n.tr("clamav.scanall.fail", String.valueOf(cause.getMessage())));
+                }
+            }
+        }.execute();
+    }
+
+    /** Ergebnis des Komplett-Virenscans. */
+    private record VirusScanSummary(int total, int clean, int infected, int unavailable,
+                                    List<String> infectedItems) { }
 
     // ---------- M4-018: Update-Funktion (GitHub Releases) ----------
 

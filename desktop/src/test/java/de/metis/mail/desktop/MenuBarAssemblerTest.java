@@ -46,7 +46,8 @@ class MenuBarAssemblerTest {
     @Test
     void allFourMenusExist() {
         JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, noop());
-        assertEquals(4, mb.getMenuCount());
+        // 4 Menues + Schriftgroessen-Bedienung (Glue + Panel) — Menüs bleiben die ersten vier.
+        assertTrue(mb.getMenuCount() >= 4);
         assertEquals(I18n.tr("menu.file"), mb.getMenu(0).getText());
         assertEquals(I18n.tr("menu.edit"), mb.getMenu(1).getText());
         assertEquals(I18n.tr("menu.view"), mb.getMenu(2).getText());
@@ -67,8 +68,8 @@ class MenuBarAssemblerTest {
 
     @Test
     void layoutRadioReflectsCurrentPreset() {
-        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.THUNDERBIRD, "auto", "integrated", false, noop());
-        JMenuItem tb = find(mb, I18n.tr(LayoutPreset.THUNDERBIRD.i18nKey()));
+        JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.COMPACT, "auto", "integrated", false, noop());
+        JMenuItem tb = find(mb, I18n.tr(LayoutPreset.COMPACT.i18nKey()));
         JMenuItem def = find(mb, I18n.tr(LayoutPreset.DEFAULT.i18nKey()));
         assertInstanceOf(JRadioButtonMenuItem.class, tb);
         assertTrue(((JRadioButtonMenuItem) tb).isSelected());
@@ -82,8 +83,8 @@ class MenuBarAssemblerTest {
         MenuBarAssembler.Actions a = new MenuBarAssembler.Actions(r, r, r, r, r, r, r, r, r, r, r, r, r, r, r, r,
                 got::set, s -> { }, s -> { }, s -> { }, s -> { }, b -> { });
         JMenuBar mb = MenuBarAssembler.assemble(LayoutPreset.DEFAULT, "auto", "integrated", false, a);
-        find(mb, I18n.tr(LayoutPreset.FOXMAIL.i18nKey())).doClick();
-        assertEquals(LayoutPreset.FOXMAIL, got.get());
+        find(mb, I18n.tr(LayoutPreset.COMPACT.i18nKey())).doClick();
+        assertEquals(LayoutPreset.COMPACT, got.get());
     }
 
     @Test

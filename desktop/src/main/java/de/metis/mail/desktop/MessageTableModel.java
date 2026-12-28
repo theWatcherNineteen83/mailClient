@@ -14,8 +14,8 @@ import java.util.Locale;
  */
 public final class MessageTableModel extends AbstractTableModel {
 
-    private static final String[] KEYS = {"col.status", "col.from", "col.subject", "col.date", "col.spam"};
-    private static final Class<?>[] TYPES = {String.class, String.class, String.class, String.class, Integer.class};
+    private static final String[] KEYS = {"col.status", "col.from", "col.subject", "col.date", "col.spam", "col.attach"};
+    private static final Class<?>[] TYPES = {String.class, String.class, String.class, String.class, Integer.class, String.class};
 
     private final List<StoredMessage> rows = new ArrayList<>();
     private DateTimeFormatter fmt = formatter("de");
@@ -72,7 +72,8 @@ public final class MessageTableModel extends AbstractTableModel {
             }
             case 2 -> showPreview ? twoLine(m) : m.subject();
             case 3 -> m.sentDate() == null ? "" : fmt.format(m.sentDate());
-            default -> m.spamScore();
+            case 4 -> m.spamScore();
+            default -> m.hasAttachment() ? "📎" : "";
         };
     }
 

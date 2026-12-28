@@ -7,12 +7,14 @@ import java.awt.*;
  * R-017 (Review C8): Platzierung der Komponenten je LayoutPreset, aus MailFrame
  * extrahiert und headless testbar. Reine Struktur — dieselbe Anordnung wie zuvor.
  *
- * <p>Komponenten werden je Layout nur neu angeordnet, nie neu erfunden.
+ * <p>M4-022 (28.12.2026): nur noch DEFAULT (3 Spalten: Ordner | Liste über Leser)
+ * und COMPACT (ehem. Foxmail: Ordner | Liste mit Textvorschau | Leser rechts).
+ * Komponenten werden je Layout nur neu angeordnet, nie neu erfunden.
  * R-008: Jedes Layout enthaelt den Lesebereich (readerHost).
  */
 public final class LayoutAssembler {
 
-    /** Die beiden Splitpanes des Layouts (OUTLOOK hat nur einen vertikalen). */
+    /** Die beiden Splitpanes des Layouts. */
     public record Splits(JSplitPane a, JSplitPane b) { }
 
     private LayoutAssembler() { }
@@ -24,7 +26,6 @@ public final class LayoutAssembler {
                                   JTextField quickFilter, String folderTitle) {
         JSplitPane lastSplitA = null;
         JSplitPane lastSplitB = null;
-        JPanel rightCol = new JPanel(new BorderLayout());
 
         switch (layout) {
             case DEFAULT -> {
@@ -36,49 +37,8 @@ public final class LayoutAssembler {
                 lastSplitB = outer;
                 centerPanel.add(outer, BorderLayout.CENTER);
             }
-            case THUNDERBIRD -> {
-                foldersScroll.setPreferredSize(new Dimension(260, 100));
-                rightCol.add(accountHeader, BorderLayout.NORTH);
-                JPanel listHeader = new JPanel(new BorderLayout());
-                quickFilter.setPreferredSize(new Dimension(200, 26));
-                listHeader.add(new JLabel(I18n.tr("filter.quick")), BorderLayout.WEST);
-                listHeader.add(quickFilter, BorderLayout.CENTER);
-                JSplitPane inner = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, readerHost);
-                inner.setResizeWeight(0.4);
-                JPanel listWrap = new JPanel(new BorderLayout());
-                listWrap.add(listHeader, BorderLayout.NORTH);
-                listWrap.add(inner, BorderLayout.CENTER);
-                lastSplitA = inner;
-                JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, foldersScroll, listWrap);
-                outer.setResizeWeight(0.22);
-                lastSplitB = outer;
-                centerPanel.add(outer, BorderLayout.CENTER);
-            }
-            case OUTLOOK -> {
-                foldersScroll.setPreferredSize(new Dimension(160, 100));
-                JPanel topRow = new JPanel(new BorderLayout());
-                topRow.add(foldersScroll, BorderLayout.WEST);
-                topRow.add(tableScroll, BorderLayout.CENTER);
-                JSplitPane vert = new JSplitPane(JSplitPane.VERTICAL_SPLIT, topRow, readerHost);
-                vert.setResizeWeight(0.55);
-                lastSplitA = vert;
-                centerPanel.add(vert, BorderLayout.CENTER);
-            }
-            case GMAIL -> {
-                foldersScroll.setPreferredSize(new Dimension(180, 100));
-                JPanel listWrap = new JPanel(new BorderLayout());
-                // R-008: Gmail hatte keinen Lesebereich — Liste oben, Leser unten.
-                JSplitPane inner = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, readerHost);
-                inner.setResizeWeight(0.5);
-                lastSplitA = inner;
-                listWrap.add(inner, BorderLayout.CENTER);
-                JSplitPane outer = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, foldersScroll, listWrap);
-                outer.setResizeWeight(0.15);
-                lastSplitB = outer;
-                centerPanel.add(outer, BorderLayout.CENTER);
-            }
-            case FOXMAIL -> {
-                // Foxmail-Vorbild: drei Spalten — Konto/Ordner | Liste mit Textvorschau | Lesebereich rechts
+            case COMPACT -> {
+                // Kompakt-Vorbild: drei Spalten — Konto/Ordner | Liste mit Textvorschau | Lesebereich rechts
                 foldersScroll.setPreferredSize(new Dimension(210, 100));
                 foldersScroll.getViewport().setBackground(Theme.listBg());
                 JPanel leftCol = new JPanel(new BorderLayout());
@@ -93,7 +53,7 @@ public final class LayoutAssembler {
                 title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
                 title.setForeground(Theme.text());
                 headBar.add(title, BorderLayout.WEST);
-                JLabel unreadHint = new JLabel(I18n.tr("foxmail.hint"));
+                JLabel unreadHint = new JLabel(I18n.tr("compact.hint"));
                 unreadHint.setForeground(Theme.textSoft());
                 headBar.add(unreadHint, BorderLayout.EAST);
                 JPanel listCol = new JPanel(new BorderLayout());
@@ -115,7 +75,7 @@ public final class LayoutAssembler {
         final JSplitPane splitA = lastSplitA;
         final JSplitPane splitB = lastSplitB;
         SwingUtilities.invokeLater(() -> {
-            if (splitA != null) splitA.setDividerLocation(layout == LayoutPreset.OUTLOOK ? 420 : 0.45);
+            if (splitA != null) splitA.setDividerLocation(0.45);
             if (splitB != null) splitB.setDividerLocation(200);
         });
         return new Splits(lastSplitA, lastSplitB);

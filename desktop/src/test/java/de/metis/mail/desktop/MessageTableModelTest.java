@@ -30,6 +30,19 @@ class MessageTableModelTest {
     }
 
     @Test
+    void attachmentColumnShowsPaperclipOnlyWhenPresent() {
+        StoredMessage withAtt = new StoredMessage(5, 1, "<m5@x>", null, null,
+                "a@x", "A", null, null, "Mit", Instant.now(), "p", 0, null, true, false, false, null, true);
+        StoredMessage without = new StoredMessage(6, 1, "<m6@x>", null, null,
+                "a@x", "A", null, null, "Ohne", Instant.now(), "p", 0, null, true, false, false, null, false);
+        MessageTableModel model = new MessageTableModel();
+        model.setRows(List.of(withAtt, without), "de");
+        assertEquals(6, model.getColumnCount());
+        assertEquals("📎", model.getValueAt(0, 5));
+        assertEquals("", model.getValueAt(1, 5));
+    }
+
+    @Test
     void indexOfMissingRowIsMinusOne() {
         MessageTableModel model = new MessageTableModel();
         model.setRows(List.of(row(1)), "de");

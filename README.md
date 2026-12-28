@@ -6,11 +6,11 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 
 ## Download & Start
 
-- **Aktuelles Release:** [v0.2.4](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
-- **Direkt:** [MailClient-0.2.4.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.4/MailClient-0.2.4.jar)
+- **Aktuelles Release:** [v0.2.5](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
+- **Direkt:** [MailClient-0.2.5.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.5/MailClient-0.2.5.jar)
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`)
-- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.4.jar`
-- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.4` → `MailClient-0.2.4.jar`, seit M4-016).
+- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.5.jar`
+- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.5` → `MailClient-0.2.5.jar`, seit M4-016).
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
 - Seit M4-013 enthält das Jar zusätzlich die **JavaFX-WebView-Natives (WebKit) für Linux**
   (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
@@ -88,15 +88,17 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
   **M4-014 (28.12.2026): Sicherheitsprüfungen stufen automatisch hoch — ≥2 von 3 SPF/DKIM/DMARC
   nicht erfüllt = Spam (Score ≥65), 1 von 3 = Spamverdacht (≥30), Bestandsmails migriert
   (Schema v7).**
-  **M4-015…M4-018 (28.12.2026): Spam-Score auch in der Minimalform; JAR-Version folgt dem
+  **M4-015…M4-022 (28.12.2026): Spam-Score auch in der Minimalform; JAR-Version folgt dem
   Release-Tag; ClamAV-Selbsttest (VERSION + EICAR) im Server-Dialog; Update-Funktion
-  (GitHub-Release-Prüfung, SHA-256-geprüfter Download, Neustart) — 394 Tests, 0 Fehler.**
+  (GitHub-Release-Prüfung, SHA-256-geprüfter Download, Neustart); Schriftgröße in der
+  Menüleiste (80–160 %); Anhang-Spalte 📎; Komplett-Virenscan; nur noch 2 Layouts
+  (Default, Kompakt) — 399 Tests, 0 Fehler.**
   Offen: Strato-Livetest, danach M5 (Android).
 
 ## Build
 
 ```bash
-GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 394 JUnit-5-Tests
+GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 399 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-<Version>.jar — ein File, Start per java -jar (JDK 17+)
 ```
@@ -140,7 +142,7 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
 - **M1 ✅:** IMAP, POP3, SMTP via Jakarta Mail (GreenMail-Integrationstests)
 - **M2 ✅:** Security-Tests gegen bekannte Angriffe (27 XSS-Vektoren, Attachment-Evasion, clamd-Protokolltest, **EICAR-Livetest gegen echtes clamd am 13.10.2026**)
 - **M3 ✅:** SQLite-Storage, Sync, Threading, 100K-Perf-Test
-- **M4 🟡:** Desktop-UI in **Swing**. Live: Shell, 5 Layout-Presets, Sprachumschaltung, Design-Menü,
+- **M4 🟡:** Desktop-UI in **Swing**. Live: Shell, 2 Layout-Presets (Default, Kompakt), Sprachumschaltung, Design-Menü,
   Farbschema Hell/Dunkel/Automatisch, Konto-Verwaltung (Anlegen mit Strato-Preset und Verbindungstest,
   **Bearbeiten/Löschen**, **Konto-Umschalter**), **echter IMAP/POP3-Sync mit Statuszeile**,
   **Papierkorb (Wiederherstellen / endgültig löschen / leeren)**, **SQL-Suche mit Feld-Präfixen**
@@ -164,14 +166,18 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     nicht erfüllt → Spam (Score-Untergrenze 65), 1 von 3 → Spamverdacht (30); fehlende
     Protokollangaben zählen nicht als Fehlschlag; Backfill für Bestandsmails (Schema v7).
   - **M4-015/M4-016/M4-017:** Spam-Score steht auch in der Minimalkopfzeile (mit
-    Dark-Mode-Farben); JAR-Version wird aus dem Release-Tag abgeleitet (`MailClient-0.2.4.jar`);
+    Dark-Mode-Farben); JAR-Version wird aus dem Release-Tag abgeleitet (`MailClient-0.2.5.jar`);
     **ClamAV-Anbindungstest** (VERSION + EICAR-INSTREAM muss `FOUND` liefern) als Button
     „Testen“ im ClamAV-Server-Dialog und automatisch nach dem Speichern.
   - **M4-018:** **Update-Funktion** — Hilfe → „Nach Updates suchen…“ prüft GitHub Releases,
     lädt `MailClient-<version>.jar` nach `<Datenordner>/updates/`, prüft SHA-256 gegen den
     GitHub-Digest und startet nach Rückfrage neu (`-Dmailclient.waitForPid`); stiller
     Start-Check max. 1×/24 h (`update.checkOnStartup=false` deaktiviert).
-    Teststand: **394 JUnit-5-Tests, 0 Failures**.
+  - **M4-019…M4-022:** Schriftgrößen-Feld `− / 100 % / +` in der Menüleiste (persistiert
+    `ui.fontScale`, skaliert App + Vorschau), Anhang-Spalte `📎` in der Mail-Liste,
+    Datei → „Alle Nachrichten auf Viren scannen“ (alle Anhänge via ClamAV, Zusammenfassung),
+    Layouts auf **Default** und **Kompakt** (ehem. Foxmail) reduziert.
+    Teststand: **399 JUnit-5-Tests, 0 Failures**.
   - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
 - **M5:** Android-UI
 

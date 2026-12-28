@@ -1,7 +1,11 @@
 package de.metis.mail.desktop;
 
 import javax.swing.*;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * R-017 (Review C8): Menue-Aufbau, aus MailFrame extrahiert und headless testbar.
@@ -19,7 +23,7 @@ public final class MenuBarAssembler {
                           Consumer<String> theme, Consumer<String> look,
                           Consumer<String> preview, Consumer<Boolean> threads,
                           Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled,
-                          Runnable updateCheck) {
+                          Runnable updateCheck, Runnable scanAllVirus, IntConsumer fontSize) {
         /** Kompatibilitaet: Aufrufer ohne mbox-Import/ClamAV (bestehende Tests). */
         public Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
                        Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
@@ -32,7 +36,7 @@ public final class MenuBarAssembler {
             this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
                     reply, forward, read, delete, restore, emptyTrash,
                     openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
-                    () -> { }, () -> { }, b -> { }, () -> { });
+                    () -> { }, () -> { }, b -> { }, () -> { }, () -> { }, d -> { });
         }
 
         /** Kompatibilitaet: Aufrufer ohne Update-Pruefung. */
@@ -48,7 +52,7 @@ public final class MenuBarAssembler {
             this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
                     reply, forward, read, delete, restore, emptyTrash,
                     openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
-                    importMbox, clamavServer, clamavEnabled, () -> { });
+                    importMbox, clamavServer, clamavEnabled, () -> { }, () -> { }, d -> { });
         }
     }
 
@@ -79,6 +83,8 @@ public final class MenuBarAssembler {
         clam.addActionListener(e -> a.clamavEnabled().accept(clam.isSelected()));
         file.add(clam);
         file.add(item(I18n.tr("menu.file.clamav.server"), a.clamavServer()));
+        // M4-021: alle Nachrichten (Anhaenge) auf Viren scannen.
+        file.add(item(I18n.tr("menu.file.scanall"), a.scanAllVirus()));
         file.addSeparator();
         file.add(item(I18n.tr("menu.file.quit"), a.quit()));
 
@@ -150,6 +156,32 @@ public final class MenuBarAssembler {
         // M4-018: Update-Pruefung gegen GitHub Releases.
         help.add(item(I18n.tr("menu.help.update"), a.updateCheck()));
         help.add(item(I18n.tr("menu.help.about"), a.about()));
+
+        // M4-019: Schriftgroessen-Feld oben in der Leiste neben Hilfe (─ / 100 % / +).
+        mb.add(Box.createHorizontalGlue());
+        JPanel fontPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
+        fontPanel.setOpaque(false);
+        Font base = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+        JButton minus = new JButton("\u2212");
+        minus.setFont(base);
+        minus.setToolTipText(I18n.tr("font.minus.tip"));
+        minus.setMargin(new java.awt.Insets(1, 7, 1, 7));
+        minus.setFocusable(false);
+        minus.addActionListener(e -> a.fontSize().accept(-UiFontScale.STEP));
+        JLabel size = new JLabel(UiFontScale.percent() + " %", SwingConstants.CENTER);
+        size.setFont(base);
+        size.setPreferredSize(new Dimension(48, 20));
+        JButton plus = new JButton("+");
+        plus.setFont(base);
+        plus.setToolTipText(I18n.tr("font.plus.tip"));
+        plus.setMargin(new java.awt.Insets(1, 7, 1, 7));
+        plus.setFocusable(false);
+        plus.addActionListener(e -> a.fontSize().accept(UiFontScale.STEP));
+        fontPanel.add(minus);
+        fontPanel.add(size);
+        fontPanel.add(plus);
+        UiFontScale.apply(fontPanel);
+        mb.add(fontPanel);
         return mb;
     }
 

@@ -26,6 +26,11 @@ final class SwingHtmlPane implements PreviewPane {
     @Override public void showHtml(String html) {
         reader.setContentType("text/html");
         String css = Theme.readerCss();
+        // M4-019: Schriftgroesse auch fuer den Swing-Fallback (HTML).
+        if (UiFontScale.factor() != 1f) {
+            int pt = Math.max(8, Math.round(11 * UiFontScale.factor()));
+            css = (css.isEmpty() ? "" : css) + "body{font-size:" + pt + "pt;}";
+        }
         reader.setText(css.isEmpty() ? html : "<style>" + css + "</style>" + html);
         reader.setBackground(Theme.surface());
         reader.setForeground(Theme.text());

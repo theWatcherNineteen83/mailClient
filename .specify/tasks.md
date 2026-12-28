@@ -74,6 +74,11 @@
 
 | M4-018 | Programminterne Update-Funktion: GitHub-Release prüfen, JAR laden, SHA-256 prüfen, Neustart | ✅ FERTIG 28.12.2026: `de.metis.mail.update` (`ReleaseClient` — GitHub-API `/releases/latest`, `ReleaseInfo`, `Semver`, `MiniJson` ohne neue Abhängigkeit); Download nach `<Datenordner>/updates/` mit Größen- und **SHA-256-Prüfung gegen `asset.digest`** (fehlt Digest → Ablehnung, Abweichung → `.part` gelöscht); Menü **Hilfe → Nach Updates suchen…** (Dialog, Fortschritt in Statuszeile, Neustart-Abfrage), stiller Start-Check 1×/24 h (`update.lastCheck`, `update.checkOnStartup`); Neustart über `-Dmailclient.waitForPid=<PID>` + `-Dmailclient.data` (neue Instanz wartet auf Ende der alten), alte JARs im Update-Ordner werden beim Start aufgeräumt; Manifest `Implementation-Version` aus `APP_VERSION`. Tests: UpdateCheckerTest (6: Semver, JSON, Download+SHA, falscher/fehlender Digest, HTTP-Fehler). Live gegen GitHub geprüft (v0.2.3, Asset + Digest gelesen). 394 Tests grün. | Prometheus |
 
+| M4-019 | Schriftgrößen-Feld in der Menüleiste (neben Hilfe): ± in 10-%-Schritten, ganze App inkl. Mailvorschau | ✅ FERTIG 28.12.2026: UiFontScale (80–160 %, Basis-Font je Komponente als Client-Property, kein Kumulieren; Menüs werden mitgeskaliert; UI-Defaults für neue Dialoge); Menüleiste enthält − / 100 % / + (Tooltips, I18n); Persistenz ui.fontScale; WebKit-Vorschau per WebView.setZoom, JEditorPane-Fallback per CSS; MailFrame wendet gespeicherte Größe beim Start an und re-rendert die Vorschau nach Änderung. Tests: FontScaleTest (3). |
+| M4-020 | Anzeige „hat Anhang“ in der Mail-Übersichtstabelle | ✅ FERTIG 28.12.2026: StoredMessage.hasAttachment via EXISTS(SELECT 1 FROM attachments …) in beiden MESSAGE_COLS-Queries; neue Spalte 📎 (Breite 28, Tooltip „E-Mail hat einen Anhang“), i18n de/en; MessageTableModelTest +1. |
+| M4-021 | „Alle Nachrichten auf Viren scannen“ | ✅ FERTIG 28.12.2026: MailStore.listAllAttachments() (AttachmentRef mit messageId/subject), Menü Datei → „Alle Nachrichten auf Viren scannen“; SwingWorker scannt alle Anhänge über ClamAvScanner (Fortschritt in Statuszeile), Abschluss-Dialog: {n} geprüft / sauber / infiziert / nicht prüfbar + Fundliste; Hinweis wenn Virenscan deaktiviert. Test: AttachmentOverviewTest (1). |
+| M4-022 | Layouts aufräumen: nur Default + Kompakt (ehem. Foxmail), umbenannt | ✅ FERTIG 28.12.2026: LayoutPreset = DEFAULT, COMPACT; fromString migriert FOXMAIL→COMPACT und entfernte Presets (THUNDERBIRD/OUTLOOK/GMAIL) →DEFAULT; LayoutAssembler nur noch 2 Fälle; I18n menu.view.layout.compact (Kompakt/Compact), compact.hint; Thunderbird/Outlook/Gmail-Keys entfernt; Tests: LayoutAssemblerTest (Legacy-Mapping, beide Layouts 2 Splits, Reader enthalten), MenuBarAssemblerTest angepasst. |
+
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
 Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
@@ -117,6 +122,8 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 **Abnahme Phase 5c (26.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build`
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
+
+**Abnahme M4-019…M4-022 (28.12.2026):** BUILD SUCCESSFUL, **399 Tests, 0 Fehler** (core 188, protocol 31, storage 88, desktop 92); nur noch Default/Kompakt; xvfb-Screenshot geprüft (Menüleiste mit −/100 %/+).
 
 **Abnahme M4-015…M4-018 (28.12.2026):** 394 Tests grün (core 188, protocol 31, storage 87, desktop 88); Fat-Jar lokal als `MailClient-0.2.3.jar` gebaut (Version folgt Root-Projektversion/Tag, Manifest `Implementation-Version=0.2.3`); UpdateCheckerTest gegen lokalen HTTP-Mock, `ReleaseClient.latest()` live gegen GitHub geprüft.
 

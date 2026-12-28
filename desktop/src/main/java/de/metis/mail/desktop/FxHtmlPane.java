@@ -26,6 +26,7 @@ final class FxHtmlPane implements PreviewPane {
     private final JFXPanel panel = new JFXPanel();
     private final Object lock = new Object();
     private volatile WebEngine engine;
+    private volatile WebView view;
     private volatile boolean ready;
     private String pending;
 
@@ -36,11 +37,14 @@ final class FxHtmlPane implements PreviewPane {
 
     private void init() {
         try {
-            WebView view = new WebView();
-            view.setContextMenuEnabled(false);
-            WebEngine e = view.getEngine();
+            WebView wv = new WebView();
+            wv.setContextMenuEnabled(false);
+            WebEngine e = wv.getEngine();
             e.setJavaScriptEnabled(false);
-            panel.setScene(new Scene(view));
+            // M4-019: globale Schriftgroesse als Seiten-Zoom (skaliert die ganze Mail).
+            wv.setZoom(UiFontScale.factor());
+            panel.setScene(new Scene(wv));
+            view = wv;
             engine = e;
             ready = true;
             String doc;
@@ -80,7 +84,11 @@ final class FxHtmlPane implements PreviewPane {
     private void load(String doc) {
         WebEngine e = engine;
         if (ready && e != null) {
-            Platform.runLater(() -> e.loadContent(doc));
+            WebView wv = view;
+            Platform.runLater(() -> {
+                if (wv != null) wv.setZoom(UiFontScale.factor());
+                e.loadContent(doc);
+            });
             return;
         }
         synchronized (lock) {

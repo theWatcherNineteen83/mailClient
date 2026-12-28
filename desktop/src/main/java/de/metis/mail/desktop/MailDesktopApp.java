@@ -38,6 +38,12 @@ public final class MailDesktopApp {
         }
         String lang = System.getProperty("mailclient.lang", settings.get("ui.language", "de"));
         I18n.setLanguage(lang);
+        // M4-019: globale Schriftgroesse aus den Einstellungen (Default 100 %).
+        try {
+            UiFontScale.setPercent(Integer.parseInt(settings.get("ui.fontScale", "100")));
+        } catch (NumberFormatException ignored) {
+            UiFontScale.setPercent(100);
+        }
 
         LayoutPreset preset = LayoutPreset.fromString(
                 System.getProperty("mailclient.layout", settings.get("ui.layout", "DEFAULT")));

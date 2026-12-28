@@ -21,11 +21,12 @@ Stand: 28.12.2026, ausformuliert von Georg, niedergeschrieben von Prometheus.
 
 - Klassisches 3-Spalten-Layout als Basis: **Ordnerbaum | Mail-Liste | Lesebereich**.
 - **Aber: Layouts sind vom Anwender zur Laufzeit tauschbar** (umschaltbar per Menü/Settings).
-- Mitgelieferte Layout-Presets:
-  1. **Default** — unser klassisches 3-Spalten-Layout
-  2. **Thunderbird** — 3-Spalten, Ordnerbaum links breit, Konto-Header, Quick-Filter-Leiste
-  3. **Outlook** — Ordner links schmal, Liste+Lesebereich rechts, Lesebereich unten/rechts umschaltbar
-  4. **Gmail** — Listen-dominant, Konversationen-Ansicht, Lesebereich als Vollansicht/Overlay
+- Mitgelieferte Layout-Presets (Stand 28.12.2026, M4-022 — aufgeräumt):
+  1. **Default** — klassisches 3-Spalten-Layout (Ordner | Liste über Lesebereich)
+  2. **Kompakt** (ehemals „Foxmail", umbenannt wegen möglicher Namensrechte) — 3 Spalten:
+     Ordner/Konto | Liste mit Textvorschau | Lesebereich rechts
+- Die früheren Presets Thunderbird/Outlook/Gmail wurden entfernt (geschützte Namen, Pflegeaufwand).
+  Alte `ui.layout`-Werte werden migriert: `FOXMAIL` → `COMPACT`, entfernte Presets → `DEFAULT`.
 - Technische Umsetzung: `MailUILayout`-Interface (Komponenten-Lieferant + Anordnung),
   Presets als Implementierungen; Umschalten ohne Neustart, Persistenz der Wahl in SQLite.
 
@@ -133,6 +134,20 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
 - **Abnahme 28.12.2026:** 375 Tests, 0 Failures; xvfb-Probe: WebKit aktiv, Tabelle/
   Blockquote/Farben gerendert, Lesekopf-Details (Spam 35/100 + Regeln) sichtbar (OCR).
   Commit 8b69dfc.
+
+## 12. Schriftgröße, Anhang-Anzeige, Komplett-Virenscan (M4-019…M4-021, 28.12.2026)
+
+- **Schriftgrößen-Feld (M4-019):** oben in der Menüleiste neben `Hilfe`: `−` / `100 %` / `+`.
+  80–160 % in 10-%-Schritten, persistiert in `ui_settings` (`ui.fontScale`). Skaliert alle
+  Swing-Komponenten und Menüs (Basisgröße je Komponente gemerkt, kein Kumulieren), die
+  WebKit-Vorschau per Seiten-Zoom und den JEditorPane-Fallback per CSS.
+- **Anhang-Anzeige (M4-020):** eigene Spalte `📎` in der Mail-Übersichtstabelle
+  (`StoredMessage.hasAttachment` via `EXISTS`-Abfrage auf `attachments`, Tooltip
+  „E-Mail hat einen Anhang“).
+- **Alle Nachrichten auf Viren scannen (M4-021):** Datei → „Alle Nachrichten auf Viren scannen“
+  prüft alle Anhänge aller Mails über ClamAV (Werkzeug: `MailStore.listAllAttachments()`),
+  Fortschritt in der Statuszeile, Abschluss-Dialog mit {n} geprüft / sauber / infiziert /
+  nicht prüfbar und Liste der Funde. Benötigt aktivierten Virenscan (sonst Hinweis).
 
 
 ## 11. Programminterne Update-Funktion (M4-018, Entscheidung 28.12.2026)

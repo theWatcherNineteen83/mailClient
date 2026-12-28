@@ -31,16 +31,16 @@ Nach jeder Code-Änderung: betroffene tasks.md-Zeile mit Datum + Commit + Eviden
 README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 (F-ClamAV, F-FTS5, F-mbox) sind abgeschlossen (355 Tests grün, Commit 86e1827).
 **M4-012/M4-013 (28.12.2026): Lesekopf + HTML-Vorschau via JavaFX WebView** (Commit 8b69dfc).
-**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 394 Tests).
-**M4-015…M4-018: Spam-Score in der Minimalform, JAR-Version aus dem Tag** (`MailClient-0.2.4.jar`),
-**ClamAV-Selbsttest (VERSION + EICAR)** im Server-Dialog, **Update-Funktion** (GitHub Releases,
-SHA-256, Neustart).
+**M4-014 (28.12.2026): Sicherheitsprüfungen stufen Spam-Score hoch** (Schema v7, 399 Tests).
+**M4-015…M4-022: Lesekopf-Spam-Score kompakt, JAR-Version aus dem Tag** (`MailClient-0.2.5.jar`),
+**ClamAV-Selbsttest**, **Update-Funktion**, **Schriftgrößen-Steuerung** (UiFontScale,
+ui.fontScale), **Anhang-Spalte**, **Komplett-Virenscan**, nur noch **Default/Kompakt**.
 Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 
 Die Review-Befunde A/B/C1–C8/D/E/F1 sind behoben; Phase 5c (ClamAV/FTS5/mbox) ist
-verdrahtet. M4-012…M4-018 sind seit 28.12.2026 fertig (394 Tests grün). Verbleibende Fakten
+verdrahtet. M4-012…M4-022 sind seit 28.12.2026 fertig (399 Tests grün). Verbleibende Fakten
 und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen ableiten:
 
 1. **Header-Map ist unvollständig (weiterhin).** `MessageConverter.toMailMessage` kopiert nur
@@ -157,6 +157,23 @@ und neue Fallstricke — bitte nicht aus alten README-/tasks-Formulierungen able
     Antworten liefern. „Unerreichbarer Server“-Tests deshalb mit einem Port bauen,
     der NIE einen Listener hatte (Probe-`ServerSocket(0)` ohne Accept-Thread binden,
     Port merken, schließen) — nicht den laufenden Mock schließen und hoffen.
+
+26. **LayoutPreset (M4-022):** nur noch `DEFAULT` und `COMPACT` (ehemals FOXMAIL, umbenannt
+    wegen Namensrechten). `fromString` migriert Altwert `FOXMAIL` → COMPACT und entfernte
+    Presets (THUNDERBIRD/OUTLOOK/GMAIL) → DEFAULT; nicht wieder Fälle ergänzen, ohne
+    `LayoutAssemblerTest` und `spec-ui.md` §2 zu pflegen. i18n-Keys: `menu.view.layout.compact`,
+    `compact.hint`.
+27. **Globale Schriftgröße (M4-019):** `UiFontScale` (80–160 %, Schritt 10) speichert die
+    Basisschrift je JComponent als Client-Property `mailclient.baseFont`, damit mehrfaches
+    Anwenden nicht kumuliert. `apply()` muss Sonderfälle `JFrame/JDialog` → RootPane,
+    `JMenuBar` (kein Container!) → `getMenu(i)`, `JMenu` → `getMenuComponents()` behandeln.
+    WebView bekommt den Faktor als `WebView.setZoom`, SwingHtmlPane per CSS. Persistenz
+    `ui.fontScale`; nach Änderung wird der Menübaum neu gebaut und die Vorschau neu gerendert.
+28. **Anhang-Spalte + Komplettscan (M4-020/021):** `StoredMessage.hasAttachment` kommt aus
+    `EXISTS(...)` in beiden MESSAGE_COLS-Strings (Spalte 5, 📎 nicht mit Spam-Spalte 4
+    verwechseln). `MailStore.listAllAttachments()` liefert `AttachmentRef` für den
+    Komplett-Virenscan; der Komplettscan braucht `clamav.enabled` und meldet
+    sauber/infiziert/nicht prüfbar (Fail-open bei totem clamd bleibt).
 
 ## Konventionen
 

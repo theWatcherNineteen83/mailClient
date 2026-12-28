@@ -1,19 +1,23 @@
 package de.metis.mail.desktop;
 
+import java.util.Locale;
+
 /**
- * Die vier mitgelieferten Layout-Presets (spec-ui.md §2).
+ * Die mitgelieferten Layout-Presets (spec-ui.md §2): Default und Kompakt
+ * (ehemals "Foxmail" — umbenannt 28.12.2026, M4-022; Thunderbird/Outlook/Gmail
+ * wurden entfernt).
  */
 public enum LayoutPreset {
     DEFAULT,
-    THUNDERBIRD,
-    OUTLOOK,
-    GMAIL,
-    FOXMAIL;
+    COMPACT;
 
+    /** Legacy-Werte: FOXMAIL -> COMPACT; entfernte Presets -> DEFAULT. */
     public static LayoutPreset fromString(String s) {
         if (s == null || s.isBlank()) return DEFAULT;
+        String v = s.trim().toUpperCase(Locale.ROOT);
+        if ("FOXMAIL".equals(v)) return COMPACT;
         try {
-            return valueOf(s.trim().toUpperCase());
+            return valueOf(v);
         } catch (IllegalArgumentException e) {
             return DEFAULT;
         }
@@ -23,10 +27,7 @@ public enum LayoutPreset {
     public String i18nKey() {
         return switch (this) {
             case DEFAULT -> "menu.view.layout.default";
-            case THUNDERBIRD -> "menu.view.layout.thunderbird";
-            case OUTLOOK -> "menu.view.layout.outlook";
-            case GMAIL -> "menu.view.layout.gmail";
-            case FOXMAIL -> "menu.view.layout.foxmail";
+            case COMPACT -> "menu.view.layout.compact";
         };
     }
 }
