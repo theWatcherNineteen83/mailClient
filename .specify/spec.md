@@ -35,6 +35,13 @@ The target user is a privacy-conscious individual (1-3 email accounts) who wants
 - Papierkorb-Semantik: Löschen verschiebt in den Papierkorb, Wiederherstellen möglich, endgültiges
   Löschen (einzeln oder Papierkorb leeren) entfernt auch die Anhang-Dateien
 - Browser-Vorschau mit restriktiver Content-Security-Policy (keine entfernten Inhalte, kein Tracking)
+
+- Lesekopf im Lesebereich: Minimalform (nur Absender- und Empfänger-Adresse) mit
+  Umschalter auf Detailform (Von/An/Cc, Betreff, Datum, Message-ID, SPF/DKIM/DMARC,
+  Spam-Score mit Regel-Begründung)
+- Integrierte HTML-Vorschau mit Browser-Engine (JavaFX WebView/WebKit, JavaScript aus,
+  Links inaktiv, Sanitizer vorgelagert) und automatischem Fallback auf JEditorPane
+
 - Ablageort der Daten wählbar: portabel neben dem Jar oder im Benutzerprofil des Betriebssystems
 
 ### Performance Requirements

@@ -112,3 +112,68 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
 `purge` (endgültig, inklusive Anhang-Dateien von der Platte) und `purgeDeleted`
 (Papierkorb leeren). Die vier Standard-Ordner werden für jedes Konto sichergestellt.
 ⚠️ Grenze: Das Löschen wirkt **lokal** — der IMAP-Server wird (noch) nicht informiert.
+
+
+## 9. Lesekopf im Lesebereich (Entscheidung 28.12.2026)
+
+**Beschluss (Georg, 28.12.2026):** Der Lesebereich zeigt über dem Mailtext einen
+Lesekopf. Standard ist die **Minimalform**: nur Absender- und Empfänger-Adresse
+(E-Mail-Adressen, ohne Namen), z. B.
+
+```
+Von: alice@example.com      An: bob@example.com        [Details]
+```
+
+Ein Umschalter **„Details" / „Weniger"** wechselt in die ausführliche Form. Die Wahl
+wird in `ui_settings` unter `reader.header.detailed` gespeichert (Standard: aus =
+Minimalform, damit der Leser ruhig bleibt).
+
+**Detailform** (leere Felder werden weggelassen):
+- Von (Name und Adresse), An, Cc
+- Betreff, Datum (lokal formatiert)
+- Message-ID, In-Reply-To (falls vorhanden)
+- Sicherheit: SPF / DKIM / DMARC (Status je Check)
+- **Spamfilter-Ergebnis:** Score 0–100 mit Ampelstufe (gleiche Schwellen wie die
+  Liste: <30 grün, <60 gelb, sonst rot) und die auslösenden Heuristik-Regeln mit
+  Punktwerten (z. B. „Fehlende Authentifizierung +20, Dringlichkeitswörter +15").
+  Die Begründung wird beim Sync mitgespeichert (Schema v6, Spalte
+  `spam_reasons`); bei Alt-Mails ohne gespeicherte Begründung erscheint der Score
+  mit Hinweis „Begründung nicht gespeichert".
+
+Die bestehende Sicherheits-Ampel (Badge) bleibt zusätzlich im Kopf sichtbar.
+
+**Nicht Teil davon:** Roh-Header (Received, List-Unsubscribe …). Dafür werden
+weiterhin keine vollständigen Header gespeichert (vgl. CLAUDE.md Falle 1); ein
+späterer Roh-Header-Dialog wäre ein eigenes Feature.
+
+## 10. HTML-Vorschau — Renderer (Entscheidung 28.12.2026)
+
+Frage Georg: „Die Mailvorschau sieht noch sehr einfach aus — wie macht das
+Thunderbird oder Outlook?" — Antwort und Konsequenz:
+
+- **Thunderbird** rendert HTML-Mails mit **Gecko** (derselben Engine wie Firefox),
+  **Outlook** (klassisch) mit dem **Word-/MSHTML-Renderer**, das neue Outlook und
+  Outlook Web mit **Chromium/Edge WebView2**. Alle drei betten also eine echte
+  Browser-Engine ein, führen kein JavaScript aus und blockieren entfernte Inhalte
+  standardmäßig.
+- **Entscheidung:** Die integrierte Vorschau nutzt **JavaFX WebView (WebKit)**,
+  eingebettet per `JFXPanel`. Ist JavaFX/WebKit auf der Plattform nicht verfügbar,
+  fällt die Vorschau automatisch auf das bisherige `JEditorPane` zurück (kein
+  Fehlerdialog, Hinweis im Log). Der Modus „Vorschau im Systembrowser" bleibt
+  unverändert.
+- **Sicherheit bleibt vorgelagert:** `HtmlSanitizer` läuft vor jeder Anzeige;
+  JavaScript ist in der WebView abgeschaltet; Links sind in der Vorschau nicht
+  anklickbar (`pointer-events: none`) — extern öffnen wie bisher über
+  *Ansicht → Ausgewählte Mail im Browser öffnen*; entfernte Bilder bleiben
+  standardmäßig entfernt (Opt-in je Absender, M4-010); geladen wird nur der
+  sanitisierte HTML-String per `loadContent` (keine Basis-URL), Inline-Bilder
+  (`cid:`) als `data:`-URIs.
+- **Darstellung:** WebView erhält ein Basis-CSS aus `Theme` (Schrift, Text- und
+  Hintergrundfarbe für Hell/Dunkel); eigenes CSS der Mail hat Vorrang.
+- **Build-Kosten (bewusst akzeptiert):** `org.openjfx`-Abhängigkeiten
+  (`javafx-base/graphics/controls/swing/web/media`) mit OS/Arch-Klassifikator.
+  Das Fat-Jar wächst dadurch um ca. 55 MB (WebKit-Natives) und ist für WebKit an
+  die Build-Plattform gebunden; auf anderen Plattformen greift der
+  `JEditorPane`-Fallback. Abschaltbar per `-Dmailclient.preview.engine=swing`
+  (bzw. `preview.engine` in `ui_settings`).
+
