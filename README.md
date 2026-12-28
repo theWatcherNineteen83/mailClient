@@ -6,9 +6,8 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 
 ## Download & Start
 
-- **Aktuelles Release:** [v0.2.0](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
-- **Direkt:** [MailClient-0.1.0.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.0/MailClient-0.1.0.jar)
-- (M4-012/013 sind auf `main` fertig, aber noch nicht als Release getaggt.)
+- **Aktuelles Release:** [v0.2.1](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
+- **Direkt:** [MailClient-0.1.0.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.1/MailClient-0.1.0.jar)
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`)
 - Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.1.0.jar`
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
