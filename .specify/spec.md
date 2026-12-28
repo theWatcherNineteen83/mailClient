@@ -56,6 +56,7 @@ The target user is a privacy-conscious individual (1-3 email accounts) who wants
 - Keyboard shortcuts for power users
 - Dark mode
 - Customizable layouts
+- In-app update check against GitHub Releases (semver, SHA-256-verified download, restart)
 
 ### Extensibility Requirements
 - Modular architecture with Java SPI

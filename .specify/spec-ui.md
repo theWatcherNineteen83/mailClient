@@ -135,6 +135,30 @@ Der Start gibt den benutzten Ordner auf der Konsole aus; Änderungen greifen nac
   Commit 8b69dfc.
 
 
+## 11. Programminterne Update-Funktion (M4-018, Entscheidung 28.12.2026)
+
+- **Prüfung:** GitHub-Releases-API (`/repos/theWatcherNineteen83/mailClient/releases/latest`,
+  HTTPS, User-Agent, kein Token). `tag_name` wird semver mit der Manifest-Version
+  `Implementation-Version` verglichen (im Fat-Jar aus dem Release-Tag gesetzt).
+- **Auslöser:** Menü **Hilfe → Nach Updates suchen…** (Dialog: installierte/neueste Version,
+  Download mit Fortschritt in der Statuszeile, Neustartangebot). Beim Start ein stiller Check
+  max. 1×/24 h (`ui_settings` `update.lastCheck`, abschaltbar `update.checkOnStartup=false`),
+  der nur einen Statuszeilen-Hinweis setzt.
+- **Download/Sicherheit:** Asset `MailClient-<version>.jar` wird nach
+  `<Datenordner>/updates/` geladen; **SHA-256 muss zum GitHub-Asset-Digest passen**
+  (fehlt der Digest → Ablehnung), sonst wird die Datei verworfen. Kein automatischer Start
+  ohne Rückfrage; Größe wird geprüft; Dateiname auf `[A-Za-z0-9._-]` begrenzt.
+- **Neustart:** neues JAR bleibt versioniert liegen; die neue Instanz wird mit
+  `-Dmailclient.waitForPid=<alte PID>` und `-Dmailclient.data=<Datenordner>` gestartet und
+  wartet, bis die alte Instanz beendet ist (Windows-Dateilock, SQLite nicht doppelt offen).
+  Alte `MailClient-*.jar`/`.part` im Update-Ordner räumt der nächste Start auf
+  (laufendes JAR ausgenommen).
+- **Umsetzung:** keine neue Abhängigkeit — `java.net.http.HttpClient`, kleiner JSON-Parser
+  in `de.metis.mail.update` (`ReleaseClient`, `ReleaseInfo`, `Semver`, `MiniJson`),
+  UI in `MailFrame` + `UpdateInstaller`.
+
+
+
 ## 9. Lesekopf im Lesebereich (Entscheidung 28.12.2026)
 
 **Beschluss (Georg, 28.12.2026):** Der Lesebereich zeigt über dem Mailtext einen

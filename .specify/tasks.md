@@ -72,6 +72,8 @@
 
 | M4-017 | ClamAV-Virenscanner-Test: Anbindung/Installation prüfen (VERSION + EICAR-INSTREAM) | ✅ FERTIG 28.12.2026 (Georg): `ClamAvScanner.selfTest(host, port)` — VERSION-Abfrage + EICAR-Teststream (68 Bytes, Standard-Testdatei), Erfolg nur bei `FOUND`; wirft nie (Fehler → `SelfTest.ok=false`). UI: Button „Testen“ im Dialog Datei → ClamAV-Server… (Ergebnis im Dialog) und automatischer Selbsttest nach Speichern statt reiner VERSION-Abfrage; i18n `clamav.test.*` de/en. Tests: ClamAvSelfTestTest (4: EICAR-Konstante, FOUND→ok, OK→nicht ok, unerreichbar ohne Exception). 388 Tests grün. | Prometheus |
 
+| M4-018 | Programminterne Update-Funktion: GitHub-Release prüfen, JAR laden, SHA-256 prüfen, Neustart | ✅ FERTIG 28.12.2026: `de.metis.mail.update` (`ReleaseClient` — GitHub-API `/releases/latest`, `ReleaseInfo`, `Semver`, `MiniJson` ohne neue Abhängigkeit); Download nach `<Datenordner>/updates/` mit Größen- und **SHA-256-Prüfung gegen `asset.digest`** (fehlt Digest → Ablehnung, Abweichung → `.part` gelöscht); Menü **Hilfe → Nach Updates suchen…** (Dialog, Fortschritt in Statuszeile, Neustart-Abfrage), stiller Start-Check 1×/24 h (`update.lastCheck`, `update.checkOnStartup`); Neustart über `-Dmailclient.waitForPid=<PID>` + `-Dmailclient.data` (neue Instanz wartet auf Ende der alten), alte JARs im Update-Ordner werden beim Start aufgeräumt; Manifest `Implementation-Version` aus `APP_VERSION`. Tests: UpdateCheckerTest (6: Semver, JSON, Download+SHA, falscher/fehlender Digest, HTTP-Fehler). Live gegen GitHub geprüft (v0.2.3, Asset + Digest gelesen). 394 Tests grün. | Prometheus |
+
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
 Reihenfolge verbindlich: R-001…R-013 (Fehler/Sicherheit) → R-014…R-016 (Duplikate/Performance)
@@ -116,7 +118,7 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 → BUILD SUCCESSFUL, **355 Tests, 0 Fehler** (core 158, protocol 31, storage 84, desktop 82;
 Phase 5b 313 → +42). Commit 86e1827.
 
-**Abnahme M4-015 + M4-016 + M4-017 (28.12.2026):** 388 Tests grün (core 182, protocol 31, storage 87, desktop 88); Fat-Jar lokal als `MailClient-0.2.3.jar` gebaut (Version folgt Root-Projektversion/Tag).
+**Abnahme M4-015…M4-018 (28.12.2026):** 394 Tests grün (core 188, protocol 31, storage 87, desktop 88); Fat-Jar lokal als `MailClient-0.2.3.jar` gebaut (Version folgt Root-Projektversion/Tag, Manifest `Implementation-Version=0.2.3`); UpdateCheckerTest gegen lokalen HTTP-Mock, `ReleaseClient.latest()` live gegen GitHub geprüft.
 
 **Abnahme M4-014 (28.12.2026):** `GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build` →
 BUILD SUCCESSFUL, **384 Tests, 0 Fehler** (core 178, protocol 31, storage 87, desktop 88;
