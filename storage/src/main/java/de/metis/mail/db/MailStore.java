@@ -42,15 +42,15 @@ import java.util.stream.Collectors;
 public class MailStore implements AutoCloseable {
 
     private static final Logger LOG = Logger.getLogger(MailStore.class.getName());
-    public static final int SCHEMA_VERSION = 5;
+    public static final int SCHEMA_VERSION = 6;
     private static final int BATCH_SIZE = 1000;
 
     private static final String UPSERT_MESSAGE_SQL = """
             INSERT INTO messages (folder_id, message_id, in_reply_to, refs,
                 from_addr, from_name, to_addrs, cc_addrs, subject, sent_date,
                 preview, body_text, body_html, spam_score, unseen, flagged,
-                auth_spf, auth_dkim, auth_dmarc)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                auth_spf, auth_dkim, auth_dmarc, spam_reasons)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(folder_id, message_id) DO UPDATE SET
                 subject = excluded.subject,
                 spam_score = excluded.spam_score,
@@ -58,7 +58,8 @@ public class MailStore implements AutoCloseable {
                 flagged = excluded.flagged,
                 auth_spf = excluded.auth_spf,
                 auth_dkim = excluded.auth_dkim,
-                auth_dmarc = excluded.auth_dmarc
+                auth_dmarc = excluded.auth_dmarc,
+                spam_reasons = excluded.spam_reasons
             """;
 
     private static final String INSERT_ATTACHMENT_SQL = """
@@ -185,6 +186,7 @@ public class MailStore implements AutoCloseable {
                         body_text TEXT,
                         body_html TEXT,
                         spam_score INTEGER NOT NULL DEFAULT 0,
+                        spam_reasons TEXT,
                         auth_spf TEXT,
                         auth_dkim TEXT,
                         auth_dmarc TEXT,
@@ -208,6 +210,8 @@ public class MailStore implements AutoCloseable {
             addColumnsIfMissing(s, "messages", new String[]{"auth_spf TEXT", "auth_dkim TEXT", "auth_dmarc TEXT"});
             // Migration v3 -> v4: Content-ID fuer Inline-Bilder (cid:) je Anhang
             addColumnsIfMissing(s, "attachments", new String[]{"content_id TEXT"});
+            // Migration v5 -> v6 (M4-012): Spam-Begruendung (Regel=Punkte,...)
+            addColumnsIfMissing(s, "messages", new String[]{"spam_reasons TEXT"});
             s.executeUpdate("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_folder_date ON messages(folder_id, sent_date DESC)");
             s.executeUpdate("CREATE INDEX IF NOT EXISTS idx_messages_message_id ON messages(message_id)");
@@ -510,6 +514,7 @@ public class MailStore implements AutoCloseable {
         ps.setString(17, auth[0]);
         ps.setString(18, auth[1]);
         ps.setString(19, auth[2]);
+        ps.setString(20, item.spamReasons());
     }
 
     /** SPF/DKIM/DMARC-Status aus dem Authentication-Results-Header (M4-004). */
@@ -1059,10 +1064,10 @@ public class MailStore implements AutoCloseable {
 
     /** R-014 (C2): EINE Spaltenliste fuer alle Message-SELECTs (mapRow liest per Name). */
     private static final String MESSAGE_COLS_M =
-            "m.id, m.folder_id, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.from_name, m.to_addrs, m.subject, m.sent_date, m.preview, m.spam_score, m.unseen, m.flagged, m.deleted, m.thread_id";
+            "m.id, m.folder_id, m.message_id, m.in_reply_to, m.refs, m.from_addr, m.from_name, m.to_addrs, m.cc_addrs, m.subject, m.sent_date, m.preview, m.spam_score, m.spam_reasons, m.unseen, m.flagged, m.deleted, m.thread_id";
 
     private static final String MESSAGE_COLS =
-            "id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs, subject, sent_date, preview, spam_score, unseen, flagged, deleted, thread_id";
+            "id, folder_id, message_id, in_reply_to, refs, from_addr, from_name, to_addrs, cc_addrs, subject, sent_date, preview, spam_score, spam_reasons, unseen, flagged, deleted, thread_id";
 
     private StoredMessage mapRow(ResultSet rs) throws SQLException {
         long sentMillis = rs.getLong("sent_date");
@@ -1076,10 +1081,12 @@ public class MailStore implements AutoCloseable {
                 rs.getString("from_addr"),
                 rs.getString("from_name"),
                 rs.getString("to_addrs"),
+                rs.getString("cc_addrs"),
                 rs.getString("subject"),
                 rs.wasNull() || sentMillis == 0 ? null : Instant.ofEpochMilli(sentMillis),
                 rs.getString("preview"),
                 rs.getInt("spam_score"),
+                rs.getString("spam_reasons"),
                 rs.getInt("unseen") == 1,
                 rs.getInt("flagged") == 1,
                 rs.getInt("deleted") == 1,

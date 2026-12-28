@@ -42,9 +42,16 @@ public class SpamHeuristicScorer {
      * @param hasAuth Whether Authentication-Results header is present
      * @return Spam score (0-100)
      */
-    public int score(String fromHeader, String returnPath, String subject, String body, boolean hasAuth) {
+    /** Ergebnis mit Begruendung (M4-012): Gesamtscore + ausgeloeste Regeln mit Punkten. */
+    public record Explanation(int score, Map<String, Integer> reasons) { }
+
+    /**
+     * Wie {@link #score}, liefert aber zusaetzlich die ausgeloesten Regeln
+     * (stabiles Key=Regelname, Value=Punkte) in Ausloesungsreihenfolge.
+     */
+    public Explanation explain(String fromHeader, String returnPath, String subject, String body, boolean hasAuth) {
         int score = 0;
-        Map<String, Integer> details = new HashMap<>();
+        Map<String, Integer> details = new java.util.LinkedHashMap<>();
 
         // Sender mismatch
         if (fromHeader != null && returnPath != null) {
@@ -127,7 +134,12 @@ public class SpamHeuristicScorer {
         }
 
         LOG.fine("Spam score: " + score + " details: " + details);
-        return Math.min(score, 100);
+        return new Explanation(Math.min(score, 100), java.util.Collections.unmodifiableMap(details));
+    }
+
+    /** Legacy-API: nur der Score. */
+    public int score(String fromHeader, String returnPath, String subject, String body, boolean hasAuth) {
+        return explain(fromHeader, returnPath, subject, body, hasAuth).score();
     }
 
     private String extractDomain(String header) {

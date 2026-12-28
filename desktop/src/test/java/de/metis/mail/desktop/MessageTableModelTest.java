@@ -16,7 +16,7 @@ class MessageTableModelTest {
 
     private static StoredMessage row(long id) {
         return new StoredMessage(id, 1, "<m" + id + "@x>", null, null,
-                "a@x", "A", null, "S" + id, Instant.now(), "p", 0, true, false, false, null);
+                "a@x", "A", null, null, "S" + id, Instant.now(), "p", 0, null, true, false, false, null);
     }
 
     @Test

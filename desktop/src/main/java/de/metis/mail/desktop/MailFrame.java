@@ -85,8 +85,10 @@ public final class MailFrame extends JFrame {
         this.previewMode = System.getProperty("mailclient.preview", settings.get("ui.preview", "integrated"));
         this.clamavOn = "true".equals(settings.get("clamav.enabled", "false"));
         // R-017 (C8): Leser und Anhang-Leiste als eigene Komponenten (Verhalten unveraendert).
+        // M4-013: integrierte Vorschau mit WebKit (JavaFX), automatischer Fallback JEditorPane.
         this.readerView = new ReaderView(store, settings, () -> "browser".equals(previewMode),
-                this::selectedMessage, statusLeft::setText, statusRight::setText, this::onMessageSelected);
+                this::selectedMessage, statusLeft::setText, statusRight::setText, this::onMessageSelected,
+                () -> HtmlPreviewPanes.create(settings));
         // F-ClamAV: Scanner je Aufruf frisch aus den Einstellungen (Aenderung wirkt sofort).
         this.attachmentBar = new AttachmentBar(store, this, statusLeft::setText, this::clamavScanner);
 
@@ -241,8 +243,9 @@ public final class MailFrame extends JFrame {
         foldersScroll.setBorder(BorderFactory.createEmptyBorder());
         JScrollPane tableScroll = new JScrollPane(messageTable);
         // R-017 (C8): Leser + Anhang-Leiste kommen aus ReaderView/AttachmentBar.
-        JScrollPane readerScroll = readerView.scrollPane();
-        readerHost = attachmentBar.wrap(readerScroll);
+        // M4-012/M4-013: ReaderView.component() liefert Lesekopf + Badge + Vorschau.
+        JComponent readerComponent = readerView.component();
+        readerHost = attachmentBar.wrap(readerComponent);
 
         boolean previewMode = layout == LayoutPreset.FOXMAIL;
         messageTable.setRowHeight(previewMode ? 46 : 20);

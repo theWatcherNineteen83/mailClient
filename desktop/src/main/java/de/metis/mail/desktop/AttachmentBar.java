@@ -61,7 +61,7 @@ public final class AttachmentBar {
      * Baut die Leiste um den Leser frisch auf und liefert den fertigen Host
      * (Leser + Anhang-Leiste) fuer das Layout zurueck.
      */
-    public JPanel wrap(JScrollPane readerScroll) {
+    public JPanel wrap(JComponent readerScroll) {
         // R-016/D5: Panel bei jedem Layoutwechsel leeren — frueher stapelten sich
         // Komponenten und Listener, ein Doppelklick oeffnete Anhaenge mehrfach.
         panel.removeAll();

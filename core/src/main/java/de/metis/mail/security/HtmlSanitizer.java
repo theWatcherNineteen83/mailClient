@@ -24,12 +24,32 @@ public class HtmlSanitizer {
 
     private static final Set<String> ALLOWED_TAGS = Set.of(
             "p", "div", "span", "a", "img", "table", "tr", "td", "th",
-            "ul", "ol", "li", "b", "i", "u", "em", "strong", "br", "hr"
+            "ul", "ol", "li", "b", "i", "u", "em", "strong", "br", "hr",
+            // M4-013: harmlose Struktur-Tags, die Mails ueblicherweise nutzen
+            "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "code",
+            "center", "small", "sub", "sup", "caption", "thead", "tbody", "tfoot",
+            "col", "colgroup", "dl", "dt", "dd"
     );
 
     private static final Set<String> ALLOWED_ATTRS = Set.of(
-            "href", "src", "alt", "title", "width", "height"
+            "href", "src", "alt", "title", "width", "height",
+            // M4-013: Tabellen-Layout + gefilterte Inline-Styles (CssSanitizer-Regeln unten)
+            "colspan", "rowspan", "align", "valign", "bgcolor", "border",
+            "cellpadding", "cellspacing", "dir", "style"
     );
+
+    /** M4-013: nur unkritische CSS-Eigenschaften (kein position/behavior/url). */
+    private static final Set<String> ALLOWED_STYLE_PROPS = Set.of(
+            "color", "background-color", "background", "font", "font-family", "font-size",
+            "font-weight", "font-style", "font-variant", "text-decoration", "text-align",
+            "text-transform", "line-height", "letter-spacing", "white-space",
+            "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+            "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+            "border", "border-top", "border-right", "border-bottom", "border-left",
+            "border-collapse", "border-spacing", "border-radius", "border-color",
+            "border-style", "border-width", "width", "height", "max-width", "min-width",
+            "max-height", "min-height", "display", "vertical-align", "list-style-type",
+            "word-break", "word-wrap", "overflow-wrap");
 
     /** Matches one attribute: name plus optional value (quoted or bare). */
     private static final Pattern ATTR_PATTERN =
@@ -194,6 +214,26 @@ public class HtmlSanitizer {
                 removedItems.add("attr:" + name);
                 continue; // drops all on* handlers, style, etc.
             }
+            if ("style".equals(name)) {
+                String cleanStyle = sanitizeStyle(value);
+                if (cleanStyle.isEmpty()) {
+                    removedItems.add("attr:style");
+                    continue;
+                }
+                out.append(" style=\"").append(escape(cleanStyle)).append('"');
+                continue;
+            }
+            if (("colspan".equals(name) || "rowspan".equals(name) || "border".equals(name)
+                    || "cellpadding".equals(name) || "cellspacing".equals(name))
+                    && !value.matches("[0-9]{1,4}")) {
+                removedItems.add("attr:" + name);
+                continue;
+            }
+            if (("bgcolor".equals(name) || "align".equals(name) || "valign".equals(name)
+                    || "dir".equals(name)) && !value.matches("[#a-zA-Z0-9(),.% -]{0,40}")) {
+                removedItems.add("attr:" + name);
+                continue;
+            }
             if ("href".equals(name) && !isSafeUrl(value)) {
                 removedItems.add("unsafe-url:" + name);
                 continue;
@@ -210,6 +250,42 @@ public class HtmlSanitizer {
             out.append(' ').append(name).append("=\"").append(escape(value)).append('"');
         }
         return out.toString();
+    }
+
+    /**
+     * M4-013: Inline-CSS filtern. Deklarationen mit unbekannter Eigenschaft oder
+     * gefaehrlichem Wert (url(), expression, javascript, behavior, @import …)
+     * fallen einzeln weg; url() ist ausgeschlossen, damit CSS keine entfernten
+     * Bilder/Tracking-Pixel nachlaedt (Analogie zu M4-010).
+     */
+    static String sanitizeStyle(String css) {
+        if (css == null || css.isBlank()) return "";
+        StringBuilder out = new StringBuilder();
+        for (String decl : css.split(";")) {
+            int colon = decl.indexOf(':');
+            if (colon <= 0) continue;
+            String prop = decl.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String val = decl.substring(colon + 1).trim();
+            if (!ALLOWED_STYLE_PROPS.contains(prop)) continue;
+            if (!isSafeStyleValue(val)) continue;
+            if (out.length() > 0) out.append(';');
+            out.append(prop).append(':').append(val);
+        }
+        return out.toString();
+    }
+
+    private static boolean isSafeStyleValue(String val) {
+        if (val.isEmpty() || val.length() > 400) return false;
+        String lower = val.toLowerCase(Locale.ROOT);
+        for (String bad : new String[]{"url(", "expression", "javascript", "vbscript",
+                "behavior", "binding", "import", "@", "\\", "<", ">", "{", "}",
+                "/*", "*/", "&#"}) {
+            if (lower.contains(bad)) return false;
+        }
+        for (int i = 0; i < val.length(); i++) {
+            if (val.charAt(i) < 0x20) return false;
+        }
+        return true;
     }
 
     /** http/https/ftp = entfernte Ressource (potenzielles Tracking). */

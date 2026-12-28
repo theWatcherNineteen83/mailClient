@@ -100,6 +100,16 @@ class ReaderViewTest {
     }
 
     @Test
+    void readerShowsMinimalHeaderWithAddresses() throws SQLException {
+        StoredMessage m = insert(msg("Header").plainTextBody("Hallo"));
+        ReaderView rv = view();
+        rv.show(m);
+        assertEquals("Von: alice@example.com", rv.headerView().fromText());
+        assertEquals("An: bob@example.com", rv.headerView().toText());
+        assertFalse(rv.headerView().isDetailed());
+    }
+
+    @Test
     void clearEmptiesTheReader() throws SQLException {
         StoredMessage m = insert(msg("Nur Text").plainTextBody("Hallo Welt"));
         ReaderView rv = view();

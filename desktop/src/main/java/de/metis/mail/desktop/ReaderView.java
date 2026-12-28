@@ -21,6 +21,9 @@ import java.util.function.Supplier;
  *
  * <p>M4-010: Remote-Bilder bleiben standardmaessig gesperrt (Sanitizer), Opt-in
  * pro Absender ueber UiSettings. M4-004: SPF/DKIM/DMARC-Ampel ueber dem Leser.
+ * M4-012 (28.12.2026): Lesekopf (Minimalform/Details) ueber dem Mailtext.
+ * M4-013 (28.12.2026): Vorschau ueber {@link PreviewPane} — WebKit (JavaFX)
+ * oder JEditorPane-Fallback.
  */
 public final class ReaderView {
 
@@ -36,12 +39,25 @@ public final class ReaderView {
     private final HtmlSanitizer sanitizer = new HtmlSanitizer();
     /** M4-004: eine Vorschau-Instanz pro Programmstart (kein Leck durch wiederholtes inTempDir()). */
     private final PreviewExport preview = PreviewExport.inTempDir();
-    private final JEditorPane reader = new JEditorPane();
+    private final MailHeaderView headerView;
+    private final PreviewPane previewPane;
     private final JLabel securityBadge = new JLabel();
+    private final JPanel root = new JPanel(new BorderLayout());
+    private final JPanel head = new JPanel();
 
+    /** Standard: Swing-Vorschau (bestehende Aufrufer/Tests). */
     public ReaderView(MailStore store, UiSettings settings, BooleanSupplier browserPreview,
                       Supplier<StoredMessage> selection, Consumer<String> statusLeft,
                       Consumer<String> statusRight, Runnable reread) {
+        this(store, settings, browserPreview, selection, statusLeft, statusRight, reread,
+                HtmlPreviewPanes::swing);
+    }
+
+    /** M4-013: Engine waehlbar (MailFrame: HtmlPreviewPanes.create = WebKit mit Fallback). */
+    public ReaderView(MailStore store, UiSettings settings, BooleanSupplier browserPreview,
+                      Supplier<StoredMessage> selection, Consumer<String> statusLeft,
+                      Consumer<String> statusRight, Runnable reread,
+                      Supplier<PreviewPane> paneFactory) {
         this.store = store;
         this.settings = settings;
         this.browserPreview = browserPreview;
@@ -49,61 +65,73 @@ public final class ReaderView {
         this.statusLeft = statusLeft;
         this.statusRight = statusRight;
         this.reread = reread;
-        reader.setEditable(false);
-    }
 
-    /** Leser-Scrollpane mit Badge-Kopfzeile (frisch bei jedem Layoutwechsel, R-016/D5). */
-    public JScrollPane scrollPane() {
-        reader.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
-        reader.setBackground(Theme.surface());
-        reader.setForeground(Theme.text());
-        reader.setCaretColor(Theme.text());
-        JScrollPane readerScroll = new JScrollPane(reader);
-        readerScroll.setBorder(BorderFactory.createLineBorder(Theme.border()));
+        this.headerView = new MailHeaderView(settings);
+        this.previewPane = paneFactory.get();
+
+        head.setLayout(new BoxLayout(head, BoxLayout.Y_AXIS));
+        head.add(headerView.component());
         securityBadge.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
         securityBadge.setFont(securityBadge.getFont().deriveFont(Font.BOLD, 11f));
-        readerScroll.setColumnHeaderView(securityBadge);
-        return readerScroll;
+        securityBadge.setAlignmentX(Component.LEFT_ALIGNMENT);
+        head.add(securityBadge);
+
+        root.add(head, BorderLayout.NORTH);
+        root.add(previewPane.component(), BorderLayout.CENTER);
+    }
+
+    /**
+     * Lesebereich (Lesekopf + Badge + Vorschau) fuer das Layout — frisch
+     * einsetzbar bei jedem Layoutwechsel (R-016/D5).
+     */
+    public JPanel component() {
+        root.setBackground(Theme.surface());
+        return root;
     }
 
     /** Mail anzeigen (Sanitizer + cid-Aufloesung + Badge). Fehler reicht der Aufrufer in die UI. */
     public void show(StoredMessage m) throws SQLException {
+        String[] auth = store.authResults(m.id());
+        headerView.show(m, auth);
         String[] bodies = store.getBodies(m.id());
         String html = bodies != null ? bodies[1] : null;
         String text = bodies != null ? bodies[0] : null;
         if (html != null && !html.isBlank()) {
-            reader.setContentType("text/html");
             boolean loadRemote = imagesAllowedFor(m.fromAddr());
-            String clean = CidResolver.solveToFiles(sanitizer.sanitize(html, !loadRemote),
-                    loadInlineImages(m), preview.dir(), String.valueOf(m.id()));
+            String clean = sanitizer.sanitize(html, !loadRemote);
             if (!loadRemote && sanitizer.lastRemoteImagesStripped() > 0) {
                 statusRight.accept(I18n.tr("preview.remote.blocked", sanitizer.lastRemoteImagesStripped()));
             }
-            String css = Theme.readerCss();
-            reader.setText(css.isEmpty() ? clean : "<style>" + css + "</style>" + clean);
+            List<CidResolver.InlineImage> inline = loadInlineImages(m);
+            if (previewPane.isWebEngine()) {
+                // M4-013: WebView versteht data:-URIs direkt (kein Temp-Ordner noetig).
+                previewPane.showHtml(CidResolver.inline(clean, inline));
+            } else {
+                // JEditorPane loest data:-URIs nicht auf (HTML-3.2-Limit) -> file://
+                previewPane.showHtml(CidResolver.solveToFiles(clean, inline, preview.dir(),
+                        String.valueOf(m.id())));
+            }
             if (browserPreview.getAsBoolean()) {
                 openPreviewInBrowser(clean);
             }
         } else {
-            reader.setContentType("text/plain");
-            reader.setText((text == null ? "" : text) + "\n\n— Vorschau: " + m.preview());
+            previewPane.showText((text == null ? "" : text) + "\n\n— Vorschau: " + m.preview());
         }
-        reader.setBackground(Theme.surface());
-        reader.setForeground(Theme.text());
-        reader.setCaretPosition(0);
         statusRight.accept(I18n.tr("status.selected", m.subject()));
-        updateSecurityBadge(m);
+        updateSecurityBadge(auth);
     }
 
     /** Fehleranzeige im Leser (z. B. DB-Fehler beim Laden). */
     public void showError(String text) {
-        reader.setContentType("text/plain");
-        reader.setText(text);
+        previewPane.showText(text);
     }
 
     /** Leere Seite (Seitenwechsel). */
     public void clear() {
-        reader.setText("<html><body></body></html>");
+        previewPane.clear();
+        headerView.clear();
+        securityBadge.setText("");
+        securityBadge.setToolTipText(null);
     }
 
     /** Menueaktion: ausgewaehlte Mail bewusst im Systembrowser zeigen. */
@@ -177,19 +205,13 @@ public final class ReaderView {
     }
 
     /** M4-004: Badge aus den gespeicherten SPF/DKIM/DMARC-Werten der Mail setzen. */
-    private void updateSecurityBadge(StoredMessage m) {
-        try {
-            String[] auth = store.authResults(m.id());
-            SecurityBadge.Level level = SecurityBadge.evaluate(auth[0], auth[1], auth[2]);
-            securityBadge.setText(" " + I18n.tr("security.badge", SecurityBadge.label(level)) + " ");
-            securityBadge.setForeground(badgeColor(level));
-            securityBadge.setToolTipText(SecurityBadge.tooltip(level, auth[0], auth[1], auth[2]));
-            securityBadge.setOpaque(true);
-            securityBadge.setBackground(Theme.header());
-        } catch (SQLException e) {
-            securityBadge.setText("");
-            securityBadge.setToolTipText(null);
-        }
+    private void updateSecurityBadge(String[] auth) {
+        SecurityBadge.Level level = SecurityBadge.evaluate(auth[0], auth[1], auth[2]);
+        securityBadge.setText(" " + I18n.tr("security.badge", SecurityBadge.label(level)) + " ");
+        securityBadge.setForeground(badgeColor(level));
+        securityBadge.setToolTipText(SecurityBadge.tooltip(level, auth[0], auth[1], auth[2]));
+        securityBadge.setOpaque(true);
+        securityBadge.setBackground(Theme.header());
     }
 
     private static Color badgeColor(SecurityBadge.Level level) {
@@ -201,8 +223,17 @@ public final class ReaderView {
         };
     }
 
-    /** Nur fuer Tests: das angezeigte Editor-Pane. */
+    /** Nur fuer Tests: das angezeigte Editor-Pane (Swing-Engine; sonst null). */
     JEditorPane pane() {
-        return reader;
+        return previewPane.editorPane();
+    }
+
+    /** Nur fuer Tests: Lesekopf und Vorschau-Engine. */
+    MailHeaderView headerView() {
+        return headerView;
+    }
+
+    PreviewPane previewPane() {
+        return previewPane;
     }
 }

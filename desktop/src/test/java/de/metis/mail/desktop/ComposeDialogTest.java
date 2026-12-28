@@ -19,8 +19,8 @@ class ComposeDialogTest {
 
     private static StoredMessage original() {
         return new StoredMessage(1, 10, "<orig@x>", null, null,
-                "alice@example.com", "Alice", "bob@example.com", "Hallo",
-                Instant.parse("2026-12-01T10:00:00Z"), "Vorschau", 0, true, false, false, null);
+                "alice@example.com", "Alice", "bob@example.com", null, "Hallo",
+                Instant.parse("2026-12-01T10:00:00Z"), "Vorschau", 0, null, true, false, false, null);
     }
 
     @Test
@@ -47,7 +47,7 @@ class ComposeDialogTest {
     @Test
     void replyDoesNotDoubleRePrefix() {
         StoredMessage m = new StoredMessage(1, 10, "<o@x>", null, null,
-                "a@x", "A", null, "Re: Hallo", Instant.now(), "p", 0, false, false, false, null);
+                "a@x", "A", null, null, "Re: Hallo", Instant.now(), "p", 0, null, false, false, false, null);
         assertEquals("Re: Hallo", ComposeDialog.prefillReply(m, "t", "k", "f@x").subject());
     }
 

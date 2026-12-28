@@ -56,7 +56,9 @@ public class MailSyncService {
     public int syncMessages(long folderId, List<MailMessage> fetched) throws java.sql.SQLException {
         List<SyncItem> items = new ArrayList<>(fetched.size());
         for (MailMessage m : fetched) {
-            items.add(new SyncItem(m, score(m)));
+            // M4-012: Score + Begruendung gemeinsam speichern (Lesekopf-Details).
+            MessageScoring.Scored scored = MessageScoring.explain(m, scorer);
+            items.add(new SyncItem(m, scored.score(), MessageScoring.encodeReasons(scored.reasons())));
         }
         int affected = store.upsertMessages(folderId, items);
         // R-007/R-013: Threading gehoert zur Pipeline (App-Pfad wie M3).

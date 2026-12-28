@@ -10,6 +10,21 @@ dependencies {
     implementation project(':protocol')
     runtimeOnly 'org.xerial:sqlite-jdbc:3.46.1.3'
 
+    // M4-013: JavaFX WebView (WebKit) fuer die integrierte HTML-Vorschau.
+    // Klassifikator je OS/Arch; das Fat-Jar ist fuer WebKit an die Build-Plattform
+    // gebunden (auf anderen Plattformen greift der JEditorPane-Fallback).
+    def javafxVersion = '21.0.13'
+    def javafxClassifier = {
+        def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+        def arm = System.getProperty('os.arch').toLowerCase(Locale.ROOT) in ['aarch64', 'arm64']
+        if (os.contains('win')) return 'win'
+        if (os.contains('mac')) return arm ? 'mac-aarch64' : 'mac'
+        return arm ? 'linux-aarch64' : 'linux'
+    }()
+    ['base', 'graphics', 'controls', 'swing', 'web', 'media'].each { mod ->
+        implementation "org.openjfx:javafx-" + mod + ":" + javafxVersion + ":" + javafxClassifier
+    }
+
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
