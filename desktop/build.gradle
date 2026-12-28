@@ -45,7 +45,11 @@ tasks.register('fatJar', Jar) {
     // Explizite Task-Abhängigkeit: runtimeClasspath enthält Projekt-Jars (core/storage/protocol),
     // sonst validiert Gradle bei `build fatJar` in einem Lauf eine implizite Abhängigkeit weg.
     dependsOn configurations.runtimeClasspath
-    manifest { attributes 'Main-Class': 'de.metis.mail.desktop.MailDesktopApp' }
+    manifest {
+        attributes 'Main-Class': 'de.metis.mail.desktop.MailDesktopApp',
+                // M4-018: laufende Version fuer die Update-Pruefung (AppVersion.current())
+                'Implementation-Version': (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
+    }
     from sourceSets.main.output
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }

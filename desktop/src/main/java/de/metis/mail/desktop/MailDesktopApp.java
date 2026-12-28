@@ -20,8 +20,11 @@ import java.nio.file.Path;
 public final class MailDesktopApp {
 
     public static void main(String[] args) throws Exception {
+        waitForOldInstance();
         Path dataDir = AppPaths.resolveDataDir();
         Files.createDirectories(dataDir);
+        // M4-018: alte Update-JARs aufraeumen (laufendes JAR bleibt unangetastet).
+        UpdateInstaller.cleanupOldJars();
         System.out.println("[MailClient] Datenordner: " + dataDir.toAbsolutePath());
         String jdbc = "jdbc:sqlite:" + dataDir.resolve("mail.sqlite");
 
@@ -86,6 +89,23 @@ public final class MailDesktopApp {
                 t.start();
             }
         });
+    }
+
+    /** M4-018: neue Instanz wartet auf das Ende der alten (Relaunch durch Updater). */
+    private static void waitForOldInstance() {
+        String pid = System.getProperty("mailclient.waitForPid");
+        if (pid == null || pid.isBlank()) return;
+        try {
+            long p = Long.parseLong(pid.trim());
+            long deadline = System.currentTimeMillis() + 20_000;
+            while (System.currentTimeMillis() < deadline) {
+                boolean alive = ProcessHandle.of(p).map(ProcessHandle::isAlive).orElse(false);
+                if (!alive) break;
+                Thread.sleep(150);
+            }
+        } catch (Exception ignored) {
+            // ungueltige PID oder Interrupt: normal starten
+        }
     }
 
     private static void grab(MailFrame frame, String path) {

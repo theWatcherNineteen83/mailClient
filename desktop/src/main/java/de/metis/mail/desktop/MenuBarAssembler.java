@@ -18,7 +18,8 @@ public final class MenuBarAssembler {
                           Consumer<LayoutPreset> layout, Consumer<String> language,
                           Consumer<String> theme, Consumer<String> look,
                           Consumer<String> preview, Consumer<Boolean> threads,
-                          Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled) {
+                          Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled,
+                          Runnable updateCheck) {
         /** Kompatibilitaet: Aufrufer ohne mbox-Import/ClamAV (bestehende Tests). */
         public Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
                        Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
@@ -31,7 +32,23 @@ public final class MenuBarAssembler {
             this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
                     reply, forward, read, delete, restore, emptyTrash,
                     openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
-                    () -> { }, () -> { }, b -> { });
+                    () -> { }, () -> { }, b -> { }, () -> { });
+        }
+
+        /** Kompatibilitaet: Aufrufer ohne Update-Pruefung. */
+        public Actions(Runnable newMail, Runnable addAccount, Runnable editAccount,
+                       Runnable deleteAccount, Runnable sync, Runnable dataDir, Runnable quit,
+                       Runnable reply, Runnable forward, Runnable read, Runnable delete,
+                       Runnable restore, Runnable emptyTrash,
+                       Runnable openBrowser, Runnable loadImages, Runnable about,
+                       Consumer<LayoutPreset> layout, Consumer<String> language,
+                       Consumer<String> theme, Consumer<String> look,
+                       Consumer<String> preview, Consumer<Boolean> threads,
+                       Runnable importMbox, Runnable clamavServer, Consumer<Boolean> clamavEnabled) {
+            this(newMail, addAccount, editAccount, deleteAccount, sync, dataDir, quit,
+                    reply, forward, read, delete, restore, emptyTrash,
+                    openBrowser, loadImages, about, layout, language, theme, look, preview, threads,
+                    importMbox, clamavServer, clamavEnabled, () -> { });
         }
     }
 
@@ -130,6 +147,8 @@ public final class MenuBarAssembler {
         view.add(thr);
 
         JMenu help = mb.add(new JMenu(I18n.tr("menu.help")));
+        // M4-018: Update-Pruefung gegen GitHub Releases.
+        help.add(item(I18n.tr("menu.help.update"), a.updateCheck()));
         help.add(item(I18n.tr("menu.help.about"), a.about()));
         return mb;
     }

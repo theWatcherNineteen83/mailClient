@@ -6,11 +6,15 @@ import de.metis.mail.db.SyncService;
 import de.metis.mail.module.ClamAvScanner;
 import de.metis.mail.module.ClamdClient;
 import de.metis.mail.sync.MboxImporter;
+import de.metis.mail.update.ReleaseClient;
+import de.metis.mail.update.ReleaseInfo;
+import de.metis.mail.update.Semver;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.*;
@@ -136,6 +140,7 @@ public final class MailFrame extends JFrame {
         }
         applyLayout();
         updateStatus();
+        scheduleStartupUpdateCheck();
     }
 
     /** Sumone-Logo (Ressource icons/app_<n>.png) in allen Fenstergößen. */
@@ -209,7 +214,8 @@ public final class MailFrame extends JFrame {
                         readerView::openSelectedInBrowser, readerView::allowImagesForSender, this::showAbout,
                         this::switchLayout, this::switchLanguage, this::switchTheme,
                         this::switchLookFeel, this::switchPreviewMode, this::setGroupedThreads,
-                        this::importMbox, this::openClamavDialog, this::setClamavEnabled)));
+                        this::importMbox, this::openClamavDialog, this::setClamavEnabled,
+                        this::checkForUpdates)));
     }
 
     private void showAbout() {
@@ -1136,6 +1142,123 @@ public final class MailFrame extends JFrame {
                 } catch (Exception e) {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
                     sink.accept(I18n.tr("clamav.test.fail", String.valueOf(cause.getMessage())));
+                }
+            }
+        }.execute();
+    }
+
+
+    // ---------- M4-018: Update-Funktion (GitHub Releases) ----------
+
+    /** Menue Hilfe -> Nach Updates suchen: prueft GitHub Releases, bietet Download + Neustart an. */
+    private void checkForUpdates() {
+        statusLeft.setText(I18n.tr("update.checking"));
+        new SwingWorker<ReleaseInfo, Void>() {
+            @Override protected ReleaseInfo doInBackground() throws Exception {
+                return new ReleaseClient().latest();
+            }
+            @Override protected void done() {
+                try {
+                    ReleaseInfo rel = get();
+                    String current = AppVersion.current();
+                    if (!Semver.isNewer(rel.tagName(), current)) {
+                        statusLeft.setText(I18n.tr("update.upToDate", current));
+                        JOptionPane.showMessageDialog(MailFrame.this, I18n.tr("update.upToDate", current),
+                                I18n.tr("update.title"), JOptionPane.INFORMATION_MESSAGE);
+                        return;
+                    }
+                    ReleaseInfo.Asset jar = rel.findJar();
+                    if (jar == null) {
+                        JOptionPane.showMessageDialog(MailFrame.this, I18n.tr("update.noasset", rel.tagName()),
+                                I18n.tr("update.title"), JOptionPane.WARNING_MESSAGE);
+                        return;
+                    }
+                    int opt = JOptionPane.showConfirmDialog(MailFrame.this,
+                            I18n.tr("update.available", rel.tagName(), current),
+                            I18n.tr("update.title"), JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE);
+                    if (opt == JOptionPane.YES_OPTION) downloadAndInstall(jar, rel.tagName());
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    String msg = I18n.tr("update.check.fail", String.valueOf(cause.getMessage()));
+                    statusLeft.setText(msg);
+                    JOptionPane.showMessageDialog(MailFrame.this, msg,
+                            I18n.tr("update.title"), JOptionPane.WARNING_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    /** Laedt das Release-JAR (SHA-256-geprueft) und bietet den Neustart an. */
+    private void downloadAndInstall(ReleaseInfo.Asset asset, String tag) {
+        statusLeft.setText(I18n.tr("update.downloading", tag, 0));
+        new SwingWorker<Path, Integer>() {
+            private int lastBucket = -1;
+            @Override protected Path doInBackground() throws Exception {
+                Path dir = UpdateInstaller.updatesDir();
+                return new ReleaseClient().download(asset, dir, bytes -> {
+                    if (asset.size() > 0) {
+                        int pct = (int) Math.min(100, bytes * 100 / asset.size());
+                        int bucket = pct / 5;
+                        if (bucket != lastBucket) {
+                            lastBucket = bucket;
+                            publish(pct);
+                        }
+                    }
+                });
+            }
+            @Override protected void process(java.util.List<Integer> chunks) {
+                statusLeft.setText(I18n.tr("update.downloading", tag, chunks.get(chunks.size() - 1)));
+            }
+            @Override protected void done() {
+                try {
+                    Path jar = get();
+                    statusLeft.setText(I18n.tr("update.ready", jar.getFileName().toString()));
+                    int opt = JOptionPane.showConfirmDialog(MailFrame.this,
+                            I18n.tr("update.restart.confirm", tag), I18n.tr("update.title"),
+                            JOptionPane.YES_NO_OPTION, JOptionPane.INFORMATION_MESSAGE);
+                    if (opt == JOptionPane.YES_OPTION) {
+                        try {
+                            UpdateInstaller.relaunch(jar, AppPaths.resolveDataDir());
+                            System.exit(0);
+                        } catch (Exception launchEx) {
+                            JOptionPane.showMessageDialog(MailFrame.this,
+                                    I18n.tr("update.download.failed", String.valueOf(launchEx.getMessage())),
+                                    I18n.tr("update.title"), JOptionPane.WARNING_MESSAGE);
+                        }
+                    }
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    String msg = I18n.tr("update.download.failed", String.valueOf(cause.getMessage()));
+                    statusLeft.setText(msg);
+                    JOptionPane.showMessageDialog(MailFrame.this, msg,
+                            I18n.tr("update.title"), JOptionPane.WARNING_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    /** M4-018: stiller Start-Check (max. 1x/Tag; abschaltbar per update.checkOnStartup=false). */
+    private void scheduleStartupUpdateCheck() {
+        if ("false".equals(settings.get("update.checkOnStartup", "true"))) return;
+        long last = 0;
+        try {
+            last = Long.parseLong(settings.get("update.lastCheck", "0"));
+        } catch (NumberFormatException ignored) { }
+        if (System.currentTimeMillis() - last < 24L * 60 * 60 * 1000) return;
+        new SwingWorker<ReleaseInfo, Void>() {
+            @Override protected ReleaseInfo doInBackground() throws Exception {
+                ReleaseInfo rel = new ReleaseClient().latest();
+                settings.put("update.lastCheck", String.valueOf(System.currentTimeMillis()));
+                return rel;
+            }
+            @Override protected void done() {
+                try {
+                    ReleaseInfo rel = get();
+                    if (Semver.isNewer(rel.tagName(), AppVersion.current())) {
+                        statusLeft.setText(I18n.tr("update.available.status", rel.tagName()));
+                    }
+                } catch (Exception ignored) {
+                    // offline / Rate-Limit: still bleiben
                 }
             }
         }.execute();
