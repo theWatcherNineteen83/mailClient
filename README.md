@@ -17,6 +17,10 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
   (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
   auf die einfache Swing-Ansicht (JEditorPane) zurück; ein Build auf der Zielplattform nimmt
   den passenden JavaFX-Klassifikator. Abschalten: `-Dmailclient.preview.engine=swing`.
+- Seit M4-027 gibt es zusätzlich ein **schlankes JAR** `MailClient-<Version>-slim.jar`
+  (~2,6 MB statt ~67 MB): ohne JavaFX/WebKit und ohne SQLite-Natives fremder Plattformen
+  (nur Windows x86_64 + Linux x86_64). Die HTML-Vorschau fällt dort automatisch auf
+  JEditorPane zurück. Die Update-Funktion lädt weiterhin das volle Jar.
 
 ### Ablageort der Daten
 
@@ -103,12 +107,13 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
 GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 404 JUnit-5-Tests
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-<Version>.jar — ein File, Start per java -jar (JDK 17+)
+gradle :desktop:slimJar  # MailClient-<Version>-slim.jar — ohne WebKit, ~2,6 MB (M4-027)
 ```
 
 Voraussetzung: JDK 17+ (entwickelt mit JDK 25 + Gradle 9.5; die CI baut mit Temurin 21).
 
-**CI:** GitHub Actions führt bei jedem Push auf `main` Build, Tests und Fat-Jar aus.
-Tags `v*` erzeugen automatisch ein Release mit angehängtem Jar.
+**CI:** GitHub Actions führt bei jedem Push auf `main` Build, Tests sowie Fat- und Slim-Jar aus.
+Tags `v*` erzeugen automatisch ein Release mit beiden Jars angehängt.
 
 ## Projektstruktur
 
@@ -184,6 +189,11 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     [docs/CLAMAV.md](docs/CLAMAV.md)), neuer „Über“-Dialog, Datei-Menü neu sortiert
     (Mails abrufen, E-Mail-Konto▸, Virenscanner▸, Datenordner, Beenden).
     Teststand: **404 JUnit-5-Tests, 0 Failures**.
+  - **M4-027 (02.01.2027):** zweites, schlankes JAR `MailClient-<Version>-slim.jar`
+    (~2,6 MB) neben dem Fat-Jar — ohne JavaFX/WebKit und ohne SQLite-Natives fremder
+    Plattformen (Windows/Linux x86_64); Vorschau fällt auf JEditorPane zurück.
+    Update-Funktion überspringt das Slim-Jar und lädt weiter das volle Jar.
+    Teststand: **405 JUnit-5-Tests, 0 Failures**.
   - *Offen:* HiDPI/Tray (Backlog), Android-UI (M5) — Strato-Livetest ✅ 02.01.2027
 - **M5:** Android-UI
 

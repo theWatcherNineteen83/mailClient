@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -127,5 +128,16 @@ class UpdateCheckerTest {
         ReleaseClient client = new ReleaseClient("http://127.0.0.1:" + server.getAddress().getPort());
         ReleaseInfo.Asset good = client.latest().findJar();
         assertThrows(IOException.class, () -> client.download(good, dir, null));
+    }
+
+    /** M4-027: Das Update muss das volle Jar nehmen, nicht das schlanke. */
+    @Test
+    void findJarSkipsSlimJar() {
+        ReleaseInfo rel = new ReleaseInfo("v0.3.0", "v0.3.0", "", "", List.of(
+                new ReleaseInfo.Asset("MailClient-0.3.0-slim.jar", "https://example/slim", 1, null),
+                new ReleaseInfo.Asset("MailClient-0.3.0.jar", "https://example/full", 2, null)));
+        ReleaseInfo.Asset jar = rel.findJar();
+        assertNotNull(jar);
+        assertEquals("MailClient-0.3.0.jar", jar.name());
     }
 }

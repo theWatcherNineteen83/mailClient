@@ -83,6 +83,7 @@
 | M4-024 | mbox-Export (Datei → E-Mail-Konto → mbox exportieren…) | ✅ FERTIG 28.12.2026: `MboxExporter` exportiert den aktuellen Ordner als mbox (Envelope `From - <Datum>`, Header, Text/HTML-Body, Anhänge als multipart/base64, RFC-2047-Betreff, mboxrd-Escaping) in Seiten zu 500; UI: JFileChooser + SwingWorker; Tests MboxExportTest (2 inkl. Roundtrip mit MboxSplitter). |
 | M4-025 | Hilfe: Dokumentation + ClamAV-Installationsanleitung, „Über“ aktualisiert | ✅ FERTIG 28.12.2026: `HelpDialogs` (HTML in JEditorPane, Links öffnen Systembrowser); Ressourcen `help/documentation_{de,en}.html`; Hilfe → Dokumentation, Hilfe → ClamAV-Installationsanleitung, Über mit Version/Modulen/Links; `docs/CLAMAV.md` im Repo; README: Azul-Zulu-JRE-Link, GitHub-Repo-Homepage auf Azul-Downloads gesetzt. |
 | M4-026 | Datei-Menü neu sortiert (Neue Mail, Mails abrufen, E-Mail-Konto▸, Virenscanner▸, Datenordner, Beenden) | ✅ FERTIG 28.12.2026: Untermenüs E-Mail-Konto (Anlegen/Bearbeiten/Löschen/mbox importieren/exportieren) und Virenscanner (Virenscan aktiv [Checkbox], ClamAV-Einstellungen…, ClamAV installieren…, Alle Nachrichten prüfen); „Mails synchronisieren“ → „Mails abrufen“; Help-Menü um Dokumentation + ClamAV-Anleitung erweitert; MenuBarAssembler.Actions um exportMbox/clamavInstallHelp/documentation erweitert (Kompat-Konstruktoren); Tests: MenuBarAssemblerTest (Reihenfolge, Untermenüs, Hilfe-Einträge). |
+| M4-027 | Zweites, schlankes JAR neben dem Fat-Jar (kleinere Update-Pakete) | ✅ FERTIG 02.01.2027: Gradle-Task `:desktop:slimJar` → `MailClient-<Version>-slim.jar` (2,6 MB statt 67 MB): ohne JavaFX/WebKit (Natives + Klassen), ohne SQLite-Natives fremder Plattformen (nur Linux/x86_64 + Windows/x86_64); HTML-Vorschau fällt automatisch auf JEditorPane zurück. `ReleaseInfo.findJar()` überspringt `-slim.jar` (Update lädt weiter das volle Jar); CI baut/uploadt beide Jars. Smoke-Test unter Xvfb: App startet, SQLite-Native lädt, Fallback-Log „JavaFX WebView nicht verfuegbar“. Tests: UpdateCheckerTest.findJarSkipsSlimJar → 405 Tests. |
 
 ### Phase 5b: Review-Fixes (Review 26.12.2026, Befundlage: `.specify/review-2026-12-26.md`)
 
@@ -129,6 +130,7 @@ Umsetzungsdetails und begründete Abweichungen: `.specify/review-2026-12-26.md`,
 Phase 5b 313 → +42). Commit 86e1827.
 
 **Abnahme M4-023…M4-026 (28.12.2026):** BUILD SUCCESSFUL, **404 Tests, 0 Fehler** (core 188, protocol 31, storage 91, desktop 94); xvfb-Screenshot mit Ordnerzählern/neuer Menüleiste geprüft.
+**Abnahme M4-027 (02.01.2027):** BUILD SUCCESSFUL, **405 Tests, 0 Fehler**; Fat-Jar 69 MB, Slim-Jar 2,6 MB; Slim-Jar unter Xvfb gestartet (UI sichtbar, JEditorPane-Fallback).
 
 **Abnahme M4-019…M4-022 (28.12.2026):** BUILD SUCCESSFUL, **399 Tests, 0 Fehler** (core 188, protocol 31, storage 88, desktop 92); nur noch Default/Kompakt; xvfb-Screenshot geprüft (Menüleiste mit −/100 %/+).
 

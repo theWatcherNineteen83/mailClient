@@ -59,3 +59,59 @@ tasks.register('fatJar', Jar) {
     }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
 }
+
+// M4-027 (02.01.2027): Schlankes Update-JAR neben dem Fat-Jar.
+// Laesst JavaFX/WebKit (Natives + Klassen, ~50 MB) und die SQLite-Natives
+// fremder Plattformen weg -> Update-Paket ~10 MB statt ~67 MB. Die integrierte
+// HTML-Vorschau faellt automatisch auf JEditorPane zurueck (HtmlPreviewPanes),
+// alles andere ist identisch. Zielplattformen: Windows x86_64 + Linux x86_64.
+tasks.register('slimJar', Jar) {
+    group = 'distribution'
+    archiveBaseName = 'MailClient'
+    archiveClassifier = 'slim'
+    archiveVersion = (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn configurations.runtimeClasspath
+    manifest {
+        attributes 'Main-Class': 'de.metis.mail.desktop.MailDesktopApp',
+                'Implementation-Version': (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
+    }
+    from sourceSets.main.output
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        exclude 'META-INF/versions/**/module-info.class'
+        exclude 'module-info.class'
+        // JavaFX WebView/WebKit komplett raus (Natives + Klassen)
+        exclude 'javafx/**'
+        exclude 'com/sun/javafx/**'
+        exclude 'com/sun/glass/**'
+        exclude 'com/sun/webkit/**'
+        exclude 'com/sun/prism/**'
+        exclude 'com/sun/scenario/**'
+        exclude 'com/sun/media/**'
+        exclude 'com/sun/openpisces/**'
+        exclude 'com/sun/pisces/**'
+        exclude 'com/sun/marlin/**'
+        exclude 'com/sun/java/scene/**'
+        exclude 'lib*.so'
+        exclude 'javafx-swt.jar'
+        exclude 'javafx.properties'
+        // sqlite-jdbc: nur die Natives der Zielplattformen behalten
+        exclude 'org/sqlite/native/FreeBSD/**'
+        exclude 'org/sqlite/native/Linux-Android/**'
+        exclude 'org/sqlite/native/Linux-Musl/**'
+        exclude 'org/sqlite/native/Mac/**'
+        exclude 'org/sqlite/native/Linux/aarch64/**'
+        exclude 'org/sqlite/native/Linux/arm/**'
+        exclude 'org/sqlite/native/Linux/armv6/**'
+        exclude 'org/sqlite/native/Linux/armv7/**'
+        exclude 'org/sqlite/native/Linux/ppc64/**'
+        exclude 'org/sqlite/native/Linux/riscv64/**'
+        exclude 'org/sqlite/native/Linux/x86/**'
+        exclude 'org/sqlite/native/Windows/aarch64/**'
+        exclude 'org/sqlite/native/Windows/armv7/**'
+        exclude 'org/sqlite/native/Windows/x86/**'
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}

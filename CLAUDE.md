@@ -16,6 +16,7 @@ Mail), `storage` (SQLite-MailStore, Sync, Threading), `desktop` (Swing-Shell + F
 ```bash
 GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-Tests
 ./gradlew :desktop:fatJar                          # MailClient-<Version>.jar (JDK 17+ startbar)
+./gradlew :desktop:slimJar                         # MailClient-<Version>-slim.jar (M4-027, ~2,6 MB)
 ```
 
 - JDK 17+ nötig; auf kali stirbt der Gradle-Daemon mit Default-Heap → `--no-daemon` + 3g.
@@ -36,6 +37,8 @@ README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 **ClamAV-Selbsttest**, **Update-Funktion**, **Schriftgrößen-Steuerung** (UiFontScale,
 ui.fontScale), **Anhang-Spalte**, **Komplett-Virenscan**, **Default/Kompakt**, **Ordnerzähler**,
 **mbox-Export**, **Hilfe-Doku/Über** (HelpDialogs + help/documentation_*.html), **Datei-Menü neu**.
+**M4-027 (02.01.2027):** schlankes JAR `MailClient-<Version>-slim.jar` (ohne JavaFX/WebKit,
+nur SQLite-Natives fuer Windows/Linux x86_64; Update ueberspringt `-slim.jar`).
 Offen: **M5 Android** (Strato-Livetest ✅ 02.01.2027).
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
