@@ -22,7 +22,7 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompiliert + alle JUnit-5-T
 - CI: `.github/workflows/build.yml` baut bei jedem Push auf `main`; Tags `v*` erzeugen ein
   Release mit Jar. Testzahlen immer aus den JUnit-XML ableiten, nicht schätzen.
 - Netzwerk-Tests laufen gegen GreenMail auf Loopback (unprivilegierte Ports), keine echten
-  Server. Ein Strato-Livetest ist offen und braucht Georgs Zugangsdaten — nicht eigenmächtig.
+  Server. Strato-Livetest ✅ 02.01.2027 erfolgreich durch Georg; Zugangsdaten bleiben außerhalb des Repos — nicht eigenmächtig nutzen.
 
 ## Verbindliche Dokumentationskette (spec-kit)
 
@@ -36,7 +36,7 @@ README nur bei nutzersichtbarer Änderung. Phase 5b (R-001…R-017) UND Phase 5c
 **ClamAV-Selbsttest**, **Update-Funktion**, **Schriftgrößen-Steuerung** (UiFontScale,
 ui.fontScale), **Anhang-Spalte**, **Komplett-Virenscan**, **Default/Kompakt**, **Ordnerzähler**,
 **mbox-Export**, **Hilfe-Doku/Über** (HelpDialogs + help/documentation_*.html), **Datei-Menü neu**.
-Offen: **Strato-Livetest** (braucht Georgs Zugangsdaten) und **M5 Android**.
+Offen: **M5 Android** (Strato-Livetest ✅ 02.01.2027).
 
 ## Bekannte Fallen (Stand 26.12.2026 NACH Phase 5b + 5c)
 

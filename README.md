@@ -95,7 +95,7 @@ konsolidiert, UID-inkrementeller Sync mit Flag-Batch, Passwort-Cache + Such-Debo
   Menüleiste (80–160 %); Anhang-Spalte 📎; Komplett-Virenscan; nur noch 2 Layouts
   (Default, Kompakt); Ordnerzähler (gesamt/ungelesen); mbox-Export; Hilfe-Dokumentation +
   ClamAV-Anleitung; Datei-Menü neu sortiert — 404 Tests, 0 Fehler.**
-  Offen: Strato-Livetest, danach M5 (Android).
+  Strato-Livetest ✅ 02.01.2027 erfolgreich (Georg). Offen: M5 (Android).
 
 ## Build
 
@@ -184,7 +184,7 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     [docs/CLAMAV.md](docs/CLAMAV.md)), neuer „Über“-Dialog, Datei-Menü neu sortiert
     (Mails abrufen, E-Mail-Konto▸, Virenscanner▸, Datenordner, Beenden).
     Teststand: **404 JUnit-5-Tests, 0 Failures**.
-  - *Offen:* Strato-Livetest (braucht Zugangsdaten), HiDPI/Tray (Backlog), Android-UI (M5)
+  - *Offen:* HiDPI/Tray (Backlog), Android-UI (M5) — Strato-Livetest ✅ 02.01.2027
 - **M5:** Android-UI
 
 Details: [.specify/tasks.md](.specify/tasks.md) · UI-Vorgabe: [.specify/spec-ui.md](.specify/spec-ui.md)

@@ -195,7 +195,7 @@ Commit 8b69dfc.
    Review (A3/A4/D2) laufen als R-003/R-004/R-015.
 3. ~~M4-009 Paging-UI~~ — erledigt 18.10.2026 (e1de682), siehe M4-004.
 4. Danach Phase 6 (Android UI, M5-001 ... M5-003) — **erst nach Phase 5b**.
-5. Offen mit Georg: IMAP/SMTP/POP3-Livetest gegen das Strato-Postfach (nur mit seinen Zugangsdaten).
+5. ~~IMAP/SMTP/POP3-Livetest gegen das Strato-Postfach~~ — ✅ erledigt 02.01.2027: Livetest erfolgreich (Georg, mit seinen Zugangsdaten; keine Zugangsdaten im Repo).
 6. Code-Erzeugung: Metis (qwen3.8:27b) fuer Feature-Klassen, lokales Ollama auf miniedi (codestral-agent /
    devstral-small-2 / qwen3.8:27b) fuer gezielte Methoden - Abnahme immer ueber `gradle build`.
 7. Review-Arbeitsregel: jeder Fix mit Regressionstest + tasks.md-Evidenz (Datum/Commit);
