@@ -6,12 +6,12 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 
 ## Download & Start
 
-- **Aktuelles Release:** [v0.2.6](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
-- **Direkt:** [MailClient-0.2.6.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.6/MailClient-0.2.6.jar)
+- **Aktuelles Release:** [v0.2.7](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
+- **Direkt:** [MailClient-0.2.7.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.7/MailClient-0.2.7.jar) · schlank: [MailClient-0.2.7-slim.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.7/MailClient-0.2.7-slim.jar)
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`) — empfohlene JRE: **[Azul Zulu](https://www.azul.com/downloads/)** (kostenlos, Windows/Linux/macOS)
 - **Dokumentation:** in der App unter **Hilfe → Dokumentation**; ClamAV-Einrichtung: [docs/CLAMAV.md](docs/CLAMAV.md)
-- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.6.jar`
-- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.6` → `MailClient-0.2.6.jar`, seit M4-016).
+- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.7.jar`
+- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.7` → `MailClient-0.2.7.jar`, seit M4-016).
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
 - Seit M4-013 enthält das Jar zusätzlich die **JavaFX-WebView-Natives (WebKit) für Linux**
   (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
@@ -110,7 +110,7 @@ gradle :desktop:fatJar   # MailClient-<Version>.jar — ein File, Start per java
 gradle :desktop:slimJar  # MailClient-<Version>-slim.jar — ohne WebKit, ~2,6 MB (M4-027)
 ```
 
-Voraussetzung: JDK 17+ (entwickelt mit JDK 25 + Gradle 9.5; die CI baut mit Temurin 21).
+Voraussetzung: JDK 17+ (entwickelt mit JDK 25 + Gradle 9.9; die CI baut mit Temurin 21).
 
 **CI:** GitHub Actions führt bei jedem Push auf `main` Build, Tests sowie Fat- und Slim-Jar aus.
 Tags `v*` erzeugen automatisch ein Release mit beiden Jars angehängt.

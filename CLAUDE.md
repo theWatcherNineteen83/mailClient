@@ -6,7 +6,7 @@
 
 ## Was das Projekt ist
 
-Modularer Java-Mail-Client (Java 17+, entwickelt mit JDK 25 / Gradle 9.5), Swing-Desktop-UI.
+Modularer Java-Mail-Client (Java 17+, entwickelt mit JDK 25 / Gradle 9.9), Swing-Desktop-UI.
 Module: `core` (Modell, Security, Spam, Storage-Utils), `protocol` (IMAP/POP3/SMTP via Jakarta
 Mail), `storage` (SQLite-MailStore, Sync, Threading), `desktop` (Swing-Shell + Fat-Jar).
 Öffentliches Repo: keine echten personenbezogenen Daten in Code, Demo-Daten oder Screenshots.
