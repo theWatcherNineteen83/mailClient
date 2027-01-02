@@ -11,18 +11,34 @@ public record ReleaseInfo(String tagName, String name, String body, String htmlU
     public record Asset(String name, String url, long size, String digest) { }
 
     /**
-     * Das volle MailClient-JAR (MailClient-*.jar); das schlanke
-     * {@code MailClient-*-slim.jar} (M4-027) wird uebersprungen, damit ein
-     * Update die WebView-Vorschau nicht still abschaltet. Null wenn nicht vorhanden.
+     * Das volle MailClient-JAR (MailClient-*.jar, ohne -slim/-ext); null wenn
+     * nicht vorhanden. Erweiterungs-JARs werden nie als Update geladen.
      */
     public Asset findJar() {
+        return findJar(false);
+    }
+
+    /**
+     * Passendes Update-JAR: {@code slim=true} liefert das schlanke
+     * {@code MailClient-*-slim.jar} (M4-027/028), sonst das volle JAR.
+     * {@code MailClient-*-ext.jar} (Erweiterungen) wird immer uebersprungen.
+     * Fehlt die gewuenschte Variante, wird die andere genommen.
+     */
+    public Asset findJar(boolean slim) {
         if (assets == null) return null;
+        Asset full = null;
+        Asset thin = null;
         for (Asset a : assets) {
-            if (a.name() != null && a.name().startsWith("MailClient-") && a.name().endsWith(".jar")
-                    && !a.name().endsWith("-slim.jar")) {
-                return a;
+            String n = a.name();
+            if (n == null || !n.startsWith("MailClient-") || !n.endsWith(".jar")) continue;
+            if (n.endsWith("-ext.jar")) continue;
+            if (n.endsWith("-slim.jar")) {
+                if (thin == null) thin = a;
+            } else if (full == null) {
+                full = a;
             }
         }
-        return null;
+        if (slim) return thin != null ? thin : full;
+        return full != null ? full : thin;
     }
 }

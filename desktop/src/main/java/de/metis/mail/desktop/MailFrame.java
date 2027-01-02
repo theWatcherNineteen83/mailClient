@@ -1371,7 +1371,8 @@ public final class MailFrame extends JFrame {
                                 I18n.tr("update.title"), JOptionPane.INFORMATION_MESSAGE);
                         return;
                     }
-                    ReleaseInfo.Asset jar = rel.findJar();
+                    // M4-028: Slim-JAR aktualisiert nur das Slim-JAR, Fat-JAR das volle.
+                    ReleaseInfo.Asset jar = rel.findJar(UpdateInstaller.runningSlim());
                     if (jar == null) {
                         JOptionPane.showMessageDialog(MailFrame.this, I18n.tr("update.noasset", rel.tagName()),
                                 I18n.tr("update.title"), JOptionPane.WARNING_MESSAGE);

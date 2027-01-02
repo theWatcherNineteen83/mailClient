@@ -6,12 +6,12 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 
 ## Download & Start
 
-- **Aktuelles Release:** [v0.2.7](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
-- **Direkt:** [MailClient-0.2.7.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.7/MailClient-0.2.7.jar) · schlank: [MailClient-0.2.7-slim.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.7/MailClient-0.2.7-slim.jar)
+- **Aktuelles Release:** [v0.2.8](https://github.com/theWatcherNineteen83/mailClient/releases/latest)
+- **Direkt:** [MailClient-0.2.8.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.8/MailClient-0.2.8.jar) · schlank: [MailClient-0.2.8-slim.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.8/MailClient-0.2.8-slim.jar) + [MailClient-0.2.8-ext.jar](https://github.com/theWatcherNineteen83/mailClient/releases/download/v0.2.8/MailClient-0.2.8-ext.jar)
 - Voraussetzung: **Java 17+** (prüfen mit `java -version`) — empfohlene JRE: **[Azul Zulu](https://www.azul.com/downloads/)** (kostenlos, Windows/Linux/macOS)
 - **Dokumentation:** in der App unter **Hilfe → Dokumentation**; ClamAV-Einrichtung: [docs/CLAMAV.md](docs/CLAMAV.md)
-- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.7.jar`
-- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.7` → `MailClient-0.2.7.jar`, seit M4-016).
+- Start aus der Konsole, damit Meldungen sichtbar sind: `java -jar MailClient-0.2.8.jar`
+- Der JAR-Dateiname folgt dem Release-Tag (`v0.2.8` → `MailClient-0.2.8.jar`, seit M4-016).
 - Die SQLite-Natives für Windows/macOS/Linux liegen im Jar — keine Zusatzinstallation nötig.
 - Seit M4-013 enthält das Jar zusätzlich die **JavaFX-WebView-Natives (WebKit) für Linux**
   (Größe ~72 MB statt ~17 MB). Auf Windows/macOS fällt die integrierte Vorschau automatisch
@@ -20,7 +20,13 @@ generiert, Integration, Bugfixes, Tests, UI und Build kommen von **Prometheus** 
 - Seit M4-027 gibt es zusätzlich ein **schlankes JAR** `MailClient-<Version>-slim.jar`
   (~2,6 MB statt ~67 MB): ohne JavaFX/WebKit und ohne SQLite-Natives fremder Plattformen
   (nur Windows x86_64 + Linux x86_64). Die HTML-Vorschau fällt dort automatisch auf
-  JEditorPane zurück. Die Update-Funktion lädt weiterhin das volle Jar.
+  JEditorPane zurück.
+- Seit M4-028 liegt daneben das **Erweiterungs-JAR** `MailClient-<Version>-ext.jar`
+  (JavaFX/WebKit + SQLite-Natives fremder Plattformen, ~67 MB). Legt man es neben das
+  Slim-JAR, startet die App beides zusammen und nutzt wieder die echte WebKit-Vorschau
+  (`-Dmailclient.ext=<Pfad>` für einen anderen Ort). Fehlt es, bleibt der JEditorPane-Fallback.
+  Die Update-Funktion lädt nur das Slim-JAR (bzw. beim Fat-JAR das volle JAR) — das
+  Erweiterungs-JAR wird nicht mitaktualisiert.
 
 ### Ablageort der Daten
 
@@ -108,6 +114,7 @@ GRADLE_OPTS="-Xmx3g" ./gradlew --no-daemon build   # kompilieren + 404 JUnit-5-T
 gradle test       # nur Tests
 gradle :desktop:fatJar   # MailClient-<Version>.jar — ein File, Start per java -jar (JDK 17+)
 gradle :desktop:slimJar  # MailClient-<Version>-slim.jar — ohne WebKit, ~2,6 MB (M4-027)
+gradle :desktop:extJar   # MailClient-<Version>-ext.jar — WebKit + fremde SQLite-Natives (M4-028)
 ```
 
 Voraussetzung: JDK 17+ (entwickelt mit JDK 25 + Gradle 9.9; die CI baut mit Temurin 21).
@@ -194,6 +201,10 @@ als Dateien auf Disk, nur Metadaten in der DB (hält die DB schlank).
     Plattformen (Windows/Linux x86_64); Vorschau fällt auf JEditorPane zurück.
     Update-Funktion überspringt das Slim-Jar und lädt weiter das volle Jar.
     Teststand: **405 JUnit-5-Tests, 0 Failures**.
+  - **M4-028 (02.01.2027):** Erweiterungs-JAR `MailClient-<Version>-ext.jar` neben dem
+    Slim-JAR (JavaFX/WebKit + SQLite-Natives fremder Plattformen). Ein Launcher lädt
+    Slim- und Ext-JAR zusammen → volle WebKit-Vorschau; Updates laden nur das Slim-JAR.
+    Teststand: **410 JUnit-5-Tests, 0 Failures**.
   - *Offen:* HiDPI/Tray (Backlog), Android-UI (M5) — Strato-Livetest ✅ 02.01.2027
 - **M5:** Android-UI
 

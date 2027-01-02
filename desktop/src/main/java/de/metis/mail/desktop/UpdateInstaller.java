@@ -26,6 +26,9 @@ final class UpdateInstaller {
      * laufende JAR; SQLite wird so nicht doppelt geoeffnet).
      */
     static void relaunch(Path newJar, Path dataDir) throws IOException {
+        // M4-028: Erweiterungs-JAR (WebKit) mitnehmen, damit das neue Slim-JAR
+        // die Vorschau-Engine im Update-Ordner wiederfindet.
+        copyExtJarNextTo(newJar);
         String javaHome = System.getProperty("java.home");
         boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
         Path javaBin = Path.of(javaHome, "bin", windows ? "java.exe" : "java");
@@ -52,6 +55,8 @@ final class UpdateInstaller {
                 String n = p.getFileName().toString();
                 boolean candidate = n.endsWith(".jar") || n.endsWith(".jar.part");
                 if (!candidate) continue;
+                // M4-028: Erweiterungs-JAR nicht wegraeumen (wird nicht mitaktualisiert)
+                if (n.endsWith("-ext.jar")) continue;
                 if (current != null && Files.isSameFile(p, current)) continue;
                 try {
                     Files.deleteIfExists(p);
@@ -64,7 +69,26 @@ final class UpdateInstaller {
         }
     }
 
-    private static Path currentJar() {
+    /** Laeuft die Instanz aus dem Slim-JAR? (Dateiname ...-slim.jar) */
+    static boolean runningSlim() {
+        Path p = currentJar();
+        return p != null && p.getFileName().toString().endsWith("-slim.jar");
+    }
+
+    private static void copyExtJarNextTo(Path newJar) {
+        Path current = currentJar();
+        if (current == null) return;
+        Path ext = Launcher.findExtJar(current);
+        if (ext == null) return;
+        try {
+            Path target = newJar.toAbsolutePath().getParent().resolve(ext.getFileName());
+            if (!Files.exists(target)) Files.copy(ext, target);
+        } catch (IOException ignored) {
+            // Kopieren ist optional; fehlt das Ext-JAR, greift der Swing-Fallback
+        }
+    }
+
+    static Path currentJar() {
         try {
             var src = UpdateInstaller.class.getProtectionDomain().getCodeSource();
             if (src == null || src.getLocation() == null) return null;

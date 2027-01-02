@@ -46,7 +46,7 @@ tasks.register('fatJar', Jar) {
     // sonst validiert Gradle bei `build fatJar` in einem Lauf eine implizite Abhängigkeit weg.
     dependsOn configurations.runtimeClasspath
     manifest {
-        attributes 'Main-Class': 'de.metis.mail.desktop.MailDesktopApp',
+        attributes 'Main-Class': 'de.metis.mail.desktop.Launcher',
                 // M4-018: laufende Version fuer die Update-Pruefung (AppVersion.current())
                 'Implementation-Version': (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
     }
@@ -73,7 +73,7 @@ tasks.register('slimJar', Jar) {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     dependsOn configurations.runtimeClasspath
     manifest {
-        attributes 'Main-Class': 'de.metis.mail.desktop.MailDesktopApp',
+        attributes 'Main-Class': 'de.metis.mail.desktop.Launcher',
                 'Implementation-Version': (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
     }
     from sourceSets.main.output
@@ -112,6 +112,45 @@ tasks.register('slimJar', Jar) {
         exclude 'org/sqlite/native/Windows/aarch64/**'
         exclude 'org/sqlite/native/Windows/armv7/**'
         exclude 'org/sqlite/native/Windows/x86/**'
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
+// M4-028 (02.01.2027): Erweiterungs-JAR — genau die Teile, die das Slim-JAR
+// weglaesst (JavaFX/WebKit + SQLite-Natives fremder Plattformen). Liegt es neben
+// dem Slim-JAR, laedt der Launcher beide zusammen: volle WebView-Vorschau,
+// waehrend Updates nur das kleine Slim-JAR ersetzen.
+tasks.register('extJar', Jar) {
+    group = 'distribution'
+    archiveBaseName = 'MailClient'
+    archiveClassifier = 'ext'
+    archiveVersion = (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    dependsOn configurations.runtimeClasspath
+    manifest {
+        attributes 'Implementation-Version': (System.getenv('APP_VERSION') ?: project.version.toString()).replaceFirst(/^v/, '')
+    }
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        include 'javafx/**'
+        include 'com/sun/javafx/**'
+        include 'com/sun/glass/**'
+        include 'com/sun/webkit/**'
+        include 'com/sun/prism/**'
+        include 'com/sun/scenario/**'
+        include 'com/sun/media/**'
+        include 'com/sun/openpisces/**'
+        include 'com/sun/pisces/**'
+        include 'com/sun/marlin/**'
+        include 'com/sun/java/scene/**'
+        include 'lib*.so'
+        include 'javafx-swt.jar'
+        include 'javafx.properties'
+        include 'org/sqlite/native/**'
+        // diese beiden Natives stecken schon im Slim-JAR
+        exclude 'org/sqlite/native/Linux/x86_64/**'
+        exclude 'org/sqlite/native/Windows/x86_64/**'
     }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
 }

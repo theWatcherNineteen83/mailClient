@@ -130,6 +130,18 @@ class UpdateCheckerTest {
         assertThrows(IOException.class, () -> client.download(good, dir, null));
     }
 
+    /** M4-028: Slim-JAR waehlt das Slim-JAR, Fat-JAR das volle; -ext.jar nie. */
+    @Test
+    void findJarChoosesSlimOrFullAndSkipsExt() {
+        ReleaseInfo rel = new ReleaseInfo("v0.3.0", "v0.3.0", "", "", List.of(
+                new ReleaseInfo.Asset("MailClient-0.3.0-ext.jar", "https://example/ext", 1, null),
+                new ReleaseInfo.Asset("MailClient-0.3.0-slim.jar", "https://example/slim", 2, null),
+                new ReleaseInfo.Asset("MailClient-0.3.0.jar", "https://example/full", 3, null)));
+        assertEquals("MailClient-0.3.0-slim.jar", rel.findJar(true).name());
+        assertEquals("MailClient-0.3.0.jar", rel.findJar(false).name());
+        assertEquals("MailClient-0.3.0.jar", rel.findJar().name());
+    }
+
     /** M4-027: Das Update muss das volle Jar nehmen, nicht das schlanke. */
     @Test
     void findJarSkipsSlimJar() {

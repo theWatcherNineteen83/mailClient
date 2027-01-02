@@ -19,7 +19,7 @@ jobs:
       - name: Compile + alle JUnit-5-Tests
         run: ./gradlew --no-daemon build
       - name: Fat-Jar bauen
-        run: ./gradlew --no-daemon :desktop:fatJar :desktop:slimJar
+        run: ./gradlew --no-daemon :desktop:fatJar :desktop:slimJar :desktop:extJar
         env:
           # Tag-Name (vX.Y.Z) wandert in den JAR-Dateinamen; auf main gilt die Projektversion.
           APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
